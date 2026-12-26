@@ -158,85 +158,83 @@ def render_calculator():
     """
     components.html(calc_html, height=235)
 
-def inject_ui_enhancements():
-    js = """
+def inject_ui_enhancements(active_num, answered_nums):
+    js = f"""
     <script>
     const doc = window.parent.document;
+    const activeNum = "{active_num}";
+    const answeredSet = new Set({answered_nums});
 
-    function styleGridButtons() {
+    function styleGridButtons() {{
         const btns = doc.querySelectorAll('div.stButton > button');
-        btns.forEach(btn => {
-            const p = btn.querySelector('p');
-            const raw = p ? p.innerText.trim() : btn.innerText.trim();
-            if (raw.endsWith('*') || raw.startsWith('[') || /^\d+$/.test(raw)) {
-                btn.setAttribute('data-utme', raw);
-            }
-            const state = btn.getAttribute('data-utme') || raw;
+        btns.forEach(btn => {{
+            const txt = btn.innerText.trim();
+            if (/^\\d+$/.test(txt)) {{
+                const p = btn.querySelector('p');
+                if (txt === activeNum) {{
+                    btn.style.setProperty('background-color', '#ffffff', 'important');
+                    btn.style.setProperty('border', '2px solid #334155', 'important');
+                    if (p) {{
+                        p.style.setProperty('background-color', '#334155', 'important');
+                        p.style.setProperty('color', '#ffffff', 'important');
+                        p.style.setProperty('border-radius', '50%', 'important');
+                        p.style.setProperty('padding', '2px 7px', 'important');
+                    }}
+                }} else if (answeredSet.has(txt)) {{
+                    btn.style.setProperty('background-color', '#28a745', 'important');
+                    btn.style.setProperty('border', '1px solid #28a745', 'important');
+                    if (p) {{
+                        p.style.setProperty('background-color', 'transparent', 'important');
+                        p.style.setProperty('color', '#ffffff', 'important');
+                        p.style.setProperty('border-radius', '0', 'important');
+                        p.style.setProperty('padding', '0', 'important');
+                    }}
+                }} else {{
+                    btn.style.setProperty('background-color', '#ffffff', 'important');
+                    btn.style.setProperty('border', '1px solid #cbd5e1', 'important');
+                    if (p) {{
+                        p.style.setProperty('background-color', 'transparent', 'important');
+                        p.style.setProperty('color', '#0f172a', 'important');
+                        p.style.setProperty('border-radius', '0', 'important');
+                        p.style.setProperty('padding', '0', 'important');
+                    }}
+                }}
+            }}
+        }});
+    }}
+    styleGridButtons();
+    setInterval(styleGridButtons, 150);
 
-            if (state.endsWith('*')) {
-                btn.style.setProperty('background-color', '#28a745', 'important');
-                btn.style.setProperty('border', '1px solid #28a745', 'important');
-                if (p) {
-                    p.style.setProperty('background-color', 'transparent', 'important');
-                    p.style.setProperty('color', '#ffffff', 'important');
-                    p.style.setProperty('border-radius', '0', 'important');
-                    p.style.setProperty('padding', '0', 'important');
-                    p.innerText = state.replace('*', '').trim();
-                }
-            } else if (state.startsWith('[') && state.endsWith(']')) {
-                btn.style.setProperty('background-color', '#ffffff', 'important');
-                btn.style.setProperty('border', '2px solid #334155', 'important');
-                if (p) {
-                    p.style.setProperty('background-color', '#334155', 'important');
-                    p.style.setProperty('color', '#ffffff', 'important');
-                    p.style.setProperty('border-radius', '50%', 'important');
-                    p.style.setProperty('padding', '2px 7px', 'important');
-                    p.innerText = state.replace('[', '').replace(']', '').trim();
-                }
-            } else if (/^\d+$/.test(state)) {
-                btn.style.setProperty('background-color', '#ffffff', 'important');
-                btn.style.setProperty('border', '1px solid #cbd5e1', 'important');
-                if (p) {
-                    p.style.setProperty('background-color', 'transparent', 'important');
-                    p.style.setProperty('color', '#0f172a', 'important');
-                    p.style.setProperty('border-radius', '0', 'important');
-                    p.style.setProperty('padding', '0', 'important');
-                }
-            }
-        });
-    }
-    setInterval(styleGridButtons, 200);
-
-    if (!doc._utmeKeyBoundV4) {
-        doc._utmeKeyBoundV4 = true;
-        doc.addEventListener('keydown', function(e) {
+    if (!doc._utmeKeyBoundV5) {{
+        doc._utmeKeyBoundV5 = true;
+        doc.addEventListener('keydown', function(e) {{
             const tag = e.target.tagName.toLowerCase();
             if (tag === 'input' || tag === 'textarea') return;
             const k = e.key.toLowerCase();
-            if (k === 'a' || k === 'b' || k === 'c' || k === 'd' || k === 'n' || k === 'p' || k === 's') {
+            if (k === 'a' || k === 'b' || k === 'c' || k === 'd' || k === 'n' || k === 'p' || k === 's') {{
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                if (k === 'a' || k === 'b' || k === 'c' || k === 'd') {
+                if (k === 'a' || k === 'b' || k === 'c' || k === 'd') {{
                     const targetPrefix = k.toUpperCase() + ')';
                     const labels = Array.from(doc.querySelectorAll('div[data-testid="stRadio"] label'));
                     const match = labels.find(l => l.innerText.trim().startsWith(targetPrefix));
                     if (match) match.click();
-                } else if (k === 'n') {
+                }} else if (k === 'n') {{
                     const btns = Array.from(doc.querySelectorAll('button'));
                     const nextBtn = btns.find(b => b.innerText.includes('Next'));
                     if (nextBtn) nextBtn.click();
-                } else if (k === 'p') {
+                }} else if (k === 'p') {{
                     const btns = Array.from(doc.querySelectorAll('button'));
                     const prevBtn = btns.find(b => b.innerText.includes('Previous'));
                     if (prevBtn) prevBtn.click();
-                } else if (k === 's') {
+                }} else if (k === 's') {{
                     const btns = Array.from(doc.querySelectorAll('button'));
                     const subBtn = btns.find(b => b.innerText.trim() === 'Submit');
                     if (subBtn) subBtn.click();
-                }
-            }
-        }, true);
-    }
+                }}
+            }}
+        }}, true);
+    }}
     </script>
     """
     components.html(js, height=0)
@@ -331,13 +329,15 @@ if "quiz" not in st.session_state:
                 except Exception as e:
                     st.error(f"Unexpected Error: {e}")
 elif not st.session_state.submitted:
-    inject_ui_enhancements()
     questions = st.session_state.quiz.questions
     total_q = len(questions)
     idx = st.session_state.current_q
     q = questions[idx]
     answered_count = len(st.session_state.answers)
     pct_done = int((answered_count / total_q) * 100)
+
+    answered_list = [str(k + 1) for k in st.session_state.answers.keys()]
+    inject_ui_enhancements(idx + 1, answered_list)
 
     h1, h2 = st.columns([2, 1])
     with h1:
@@ -403,13 +403,7 @@ elif not st.session_state.submitted:
         for offset in range(cols_per_row):
             q_num = row_start + offset
             if q_num < total_q:
-                if q_num == idx:
-                    label = f"[{q_num + 1}]"
-                elif q_num in st.session_state.answers:
-                    label = f"{q_num + 1}*"
-                else:
-                    label = f"{q_num + 1}"
-
+                label = f"{q_num + 1}"
                 if grid_cols[offset].button(label, key=f"grid_{q_num}", use_container_width=True):
                     st.session_state.current_q = q_num
                     st.rerun()
@@ -439,17 +433,17 @@ else:
         st.markdown(f"**Question {i + 1}:** {q.question_text}")
         for letter, text in opts.items():
             if letter == correct and letter == user_choice:
-                st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>CORRECT: {letter}) {text}</b> — (Your Choice)</div>", unsafe_allow_html=True)
+                st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>✅ {letter}) {text}</b> — (Your Choice — Correct)</div>", unsafe_allow_html=True)
             elif letter == correct:
-                st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>CORRECT ANSWER: {letter}) {text}</b></div>", unsafe_allow_html=True)
+                st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>✅ {letter}) {text}</b> — (Correct Answer)</div>", unsafe_allow_html=True)
             elif letter == user_choice:
-                st.markdown(f"<div style='background:#fee2e2; border-left:4px solid #dc2626; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#7f1d1d;'><b>WRONG: {letter}) {text}</b> — (Your Choice)</div>", unsafe_allow_html=True)
+                st.markdown(f"<div style='background:#fee2e2; border-left:4px solid #dc2626; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#7f1d1d;'><b>❌ {letter}) {text}</b> — (Your Choice — Wrong)</div>", unsafe_allow_html=True)
             else:
                 st.markdown(f"<div style='background:#ffffff; border:1px solid #e2e8f0; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#334155;'>{letter}) {text}</div>", unsafe_allow_html=True)
 
         if not user_choice:
-            st.markdown("<div style='background:#fef3c7; color:#92400e; padding:6px 12px; border-radius:5px; margin-top:4px; font-size:13px;'><b>Unanswered</b></div>", unsafe_allow_html=True)
+            st.markdown("<div style='background:#fef3c7; color:#92400e; padding:6px 12px; border-radius:5px; margin-top:4px; font-size:13px;'><b>⚠️ Unanswered</b></div>", unsafe_allow_html=True)
 
-        st.markdown(f"<div style='background:#eff6ff; border-left:4px solid #2563eb; padding:10px 14px; border-radius:5px; margin-top:8px; color:#1e3a8a; font-size:14px;'><b>Explanation:</b> {q.explanation}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background:#eff6ff; border-left:4px solid #2563eb; padding:10px 14px; border-radius:5px; margin-top:8px; color:#1e3a8a; font-size:14px;'><b>💡 Explanation:</b> {q.explanation}</div>", unsafe_allow_html=True)
         st.divider()
 
