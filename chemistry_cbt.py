@@ -24,47 +24,50 @@ st.set_page_config(page_title="UTME Chemistry CBT", layout="wide", initial_sideb
 st.markdown("""
 <style>
     #MainMenu, header, footer {visibility: hidden;}
-    .block-container {padding-top: 1rem; padding-bottom: 2rem; max-width: 1100px;}
+    .block-container {padding-top: 0.8rem; padding-bottom: 1.5rem; max-width: 680px;}
     .stApp, [data-testid="stAppViewContainer"] {background-color: #f4f6f9 !important;}
-    
-    /* Force dark readable text everywhere even when phone is in Dark Mode */
     .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp span, .stApp label, .stApp div {
         color: #0f172a;
     }
-
-    /* Full-width ExamGuide option cards */
+    div[data-testid="stHorizontalBlock"] {
+        flex-wrap: nowrap !important;
+        gap: 6px !important;
+    }
+    div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+        min-width: 0 !important;
+        flex: 1 1 0 !important;
+    }
     div[data-testid="stRadio"] > div {
         display: flex !important;
         flex-direction: column !important;
         width: 100% !important;
-        gap: 10px !important;
+        gap: 8px !important;
     }
     div[data-testid="stRadio"] label {
         background-color: #ffffff !important;
         border: 1px solid #cbd5e1 !important;
         border-radius: 6px !important;
-        padding: 14px 16px !important;
+        padding: 10px 14px !important;
+        min-height: 40px !important;
         width: 100% !important;
         box-sizing: border-box !important;
         display: flex !important;
         align-items: center !important;
-        cursor: pointer !important;
     }
     div[data-testid="stRadio"] label p {
         color: #0f172a !important;
-        font-size: 16px !important;
+        font-size: 14px !important;
         margin: 0 !important;
     }
-    div[data-testid="stRadio"] label:hover {
-        border-color: #28a745 !important;
-        background-color: #f0fdf4 !important;
-    }
-
-    /* Style buttons cleanly on light background */
     div.stButton > button {
         background-color: #ffffff !important;
         color: #0f172a !important;
         border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        padding: 2px 6px !important;
+        min-height: 36px !important;
+        height: 36px !important;
+        font-size: 13px !important;
         font-weight: 600 !important;
     }
     div.stButton > button[kind="primary"] {
@@ -75,28 +78,20 @@ st.markdown("""
     div.stButton > button[kind="primary"] p {
         color: #ffffff !important;
     }
-
-    .exam-card {
-        background-color: #ffffff;
-        padding: 20px;
-        border-radius: 8px;
-        border: 1px solid #e2e8f0;
-        margin-bottom: 12px;
-    }
     .q-text {
-        font-size: 17px;
+        font-size: 15px;
         font-weight: 500;
         color: #0f172a !important;
-        margin-top: 8px;
-        margin-bottom: 14px;
-        line-height: 1.55;
+        margin-top: 6px;
+        margin-bottom: 10px;
+        line-height: 1.45;
     }
     .badge-mode {
         background-color: #fee2e2;
         color: #dc2626 !important;
-        padding: 4px 12px;
-        border-radius: 15px;
-        font-size: 13px;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 12px;
         font-weight: 600;
         display: inline-block;
     }
@@ -125,7 +120,6 @@ def create_random_pdf_slice(num_questions):
     writer.write(buf)
     buf.seek(0)
     return buf, start_page + 1, end_page
-
 def render_calculator():
     calc_html = """
     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-family:sans-serif;">
@@ -164,23 +158,54 @@ def render_calculator():
     """
     components.html(calc_html, height=235)
 
-def inject_keyboard_shortcuts():
+def inject_ui_enhancements():
     js = """
     <script>
     const doc = window.parent.document;
-    if (!doc._utmeKeyBound) {
-        doc._utmeKeyBound = true;
+
+    function styleGridButtons() {
+        const btns = doc.querySelectorAll('div.stButton > button');
+        btns.forEach(btn => {
+            const txt = btn.innerText.trim();
+            if (txt.endsWith('*')) {
+                btn.style.setProperty('background-color', '#28a745', 'important');
+                btn.style.setProperty('border-color', '#28a745', 'important');
+                btn.style.setProperty('color', '#ffffff', 'important');
+                const p = btn.querySelector('p');
+                if (p) {
+                    p.style.setProperty('color', '#ffffff', 'important');
+                    p.innerText = txt.replace('*', '').trim();
+                }
+            } else if (txt.startsWith('[') && txt.endsWith(']')) {
+                btn.style.setProperty('background-color', '#ffffff', 'important');
+                btn.style.setProperty('border', '2px solid #334155', 'important');
+                const p = btn.querySelector('p');
+                if (p) {
+                    p.style.setProperty('background-color', '#475569', 'important');
+                    p.style.setProperty('color', '#ffffff', 'important');
+                    p.style.setProperty('border-radius', '50%', 'important');
+                    p.style.setProperty('padding', '2px 7px', 'important');
+                    p.innerText = txt.replace('[', '').replace(']', '').trim();
+                }
+            }
+        });
+    }
+    setInterval(styleGridButtons, 200);
+
+    if (!doc._utmeKeyBoundV3) {
+        doc._utmeKeyBoundV3 = true;
         doc.addEventListener('keydown', function(e) {
             const tag = e.target.tagName.toLowerCase();
             if (tag === 'input' || tag === 'textarea') return;
             const k = e.key.toLowerCase();
-            if (['a','b','c','d','n','p','s'].includes(k)) {
+            if (k === 'a' || k === 'b' || k === 'c' || k === 'd' || k === 'n' || k === 'p' || k === 's') {
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                if (['a','b','c','d'].includes(k)) {
-                    const idx = ['a','b','c','d'].indexOf(k);
-                    const radios = doc.querySelectorAll('div[data-testid="stRadio"] label');
-                    if (radios[idx]) radios[idx].click();
+                if (k === 'a' || k === 'b' || k === 'c' || k === 'd') {
+                    const targetPrefix = k.toUpperCase() + ')';
+                    const labels = Array.from(doc.querySelectorAll('div[data-testid="stRadio"] label'));
+                    const match = labels.find(l => l.innerText.trim().startsWith(targetPrefix));
+                    if (match) match.click();
                 } else if (k === 'n') {
                     const btns = Array.from(doc.querySelectorAll('button'));
                     const nextBtn = btns.find(b => b.innerText.includes('Next'));
@@ -218,82 +243,80 @@ def show_timer():
             st.rerun()
 
 if "quiz" not in st.session_state:
-    _, center_col, _ = st.columns([1, 2, 1])
-    with center_col:
-        st.markdown("### UTME Chemistry Practice Setup")
-        student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
-        topics = st.multiselect(
-            "Select Chemistry Topic(s)",
-            [
-                "1. Separation & Purification",
-                "2. Chemical Combination",
-                "3. Kinetic Theory & Gas Laws",
-                "4. Atomic Structure & Bonding",
-                "5. Air",
-                "6. Water",
-                "7. Solubility",
-                "8. Environmental Pollution",
-                "9. Acids, Bases & Salts",
-                "10. Oxidation & Reduction (Redox)",
-                "11. Electrolysis",
-                "12. Energy Changes",
-                "13. Rates of Chemical Reaction",
-                "14. Chemical Equilibria",
-                "15. Non-metals & Compounds",
-                "16. Metals & Compounds",
-                "17. Organic Compounds",
-                "18. Chemistry & Industry"
-            ],
-            default=["1. Separation & Purification"]
-        )
-        c1, c2 = st.columns(2)
-        with c1:
-            num_q = st.number_input("Number of Questions", min_value=5, max_value=100, value=30, step=5)
-        with c2:
-            manual_mins = st.number_input("Time (Minutes)", min_value=1, max_value=180, value=20)
+    st.markdown("### UTME Chemistry Practice Setup")
+    student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
+    topics = st.multiselect(
+        "Select Chemistry Topic(s)",
+        [
+            "1. Separation & Purification",
+            "2. Chemical Combination",
+            "3. Kinetic Theory & Gas Laws",
+            "4. Atomic Structure & Bonding",
+            "5. Air",
+            "6. Water",
+            "7. Solubility",
+            "8. Environmental Pollution",
+            "9. Acids, Bases & Salts",
+            "10. Oxidation & Reduction (Redox)",
+            "11. Electrolysis",
+            "12. Energy Changes",
+            "13. Rates of Chemical Reaction",
+            "14. Chemical Equilibria",
+            "15. Non-metals & Compounds",
+            "16. Metals & Compounds",
+            "17. Organic Compounds",
+            "18. Chemistry & Industry"
+        ],
+        default=["1. Separation & Purification"]
+    )
+    c1, c2 = st.columns(2)
+    with c1:
+        num_q = st.number_input("Number of Questions", min_value=5, max_value=100, value=30, step=5)
+    with c2:
+        manual_mins = st.number_input("Time (Minutes)", min_value=1, max_value=180, value=20)
 
-        if st.button("Start Exam", type="primary", use_container_width=True):
-            if not student_name or not topics:
-                st.warning("Please enter your name and select at least one topic.")
-            else:
-                selected_str = ", ".join(topics)
-                with st.spinner("Preparing exam questions..."):
-                    try:
-                        pdf_slice, p_start, p_end = create_random_pdf_slice(num_q)
-                        pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
-                        while pdf_doc.state.name == "PROCESSING":
-                            time.sleep(1)
-                            pdf_doc = client.files.get(name=pdf_doc.name)
+    if st.button("Start Exam", type="primary", use_container_width=True):
+        if not student_name or not topics:
+            st.warning("Please enter your name and select at least one topic.")
+        else:
+            selected_str = ", ".join(topics)
+            with st.spinner("Preparing exam questions..."):
+                try:
+                    pdf_slice, p_start, p_end = create_random_pdf_slice(num_q)
+                    pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
+                    while pdf_doc.state.name == "PROCESSING":
+                        time.sleep(1)
+                        pdf_doc = client.files.get(name=pdf_doc.name)
 
-                        prompt = (
-                            f"Extract {num_q} past UTME Chemistry questions on: {selected_str} "
-                            f"from these scanned PDF pages (pages {p_start} to {p_end}). "
-                            "Clean up all chemical formulas and numbers. "
-                            "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
-                            "Set correct_letter strictly to 'A', 'B', 'C', or 'D'. "
-                            "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
-                            "Note original textbook page in page_reference if a diagram is needed."
-                        )
-                        response = client.models.generate_content(
-                            model="gemini-3.5-flash-lite",
-                            contents=[pdf_doc, prompt],
-                            config={"response_mime_type": "application/json", "response_schema": Quiz}
-                        )
-                        st.session_state.quiz = Quiz.model_validate_json(response.text)
-                        st.session_state.start_time = time.time()
-                        st.session_state.duration = int(manual_mins * 60)
-                        st.session_state.submitted = False
-                        st.session_state.student = student_name
-                        st.session_state.chosen_topics = selected_str
-                        st.session_state.current_q = 0
-                        st.session_state.answers = {}
-                        st.rerun()
-                    except APIError as e:
-                        st.error(f"Google API Error ({e.code}): {e.message}")
-                    except Exception as e:
-                        st.error(f"Unexpected Error: {e}")
+                    prompt = (
+                        f"Extract {num_q} past UTME Chemistry questions on: {selected_str} "
+                        f"from these scanned PDF pages (pages {p_start} to {p_end}). "
+                        "Clean up all chemical formulas and numbers. "
+                        "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
+                        "Set correct_letter strictly to 'A', 'B', 'C', or 'D'. "
+                        "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
+                        "Note original textbook page in page_reference if a diagram is needed."
+                    )
+                    response = client.models.generate_content(
+                        model="gemini-3.5-flash-lite",
+                        contents=[pdf_doc, prompt],
+                        config={"response_mime_type": "application/json", "response_schema": Quiz}
+                    )
+                    st.session_state.quiz = Quiz.model_validate_json(response.text)
+                    st.session_state.start_time = time.time()
+                    st.session_state.duration = int(manual_mins * 60)
+                    st.session_state.submitted = False
+                    st.session_state.student = student_name
+                    st.session_state.chosen_topics = selected_str
+                    st.session_state.current_q = 0
+                    st.session_state.answers = {}
+                    st.rerun()
+                except APIError as e:
+                    st.error(f"Google API Error ({e.code}): {e.message}")
+                except Exception as e:
+                    st.error(f"Unexpected Error: {e}")
 elif not st.session_state.submitted:
-    inject_keyboard_shortcuts()
+    inject_ui_enhancements()
     questions = st.session_state.quiz.questions
     total_q = len(questions)
     idx = st.session_state.current_q
@@ -301,7 +324,6 @@ elif not st.session_state.submitted:
     answered_count = len(st.session_state.answers)
     pct_done = int((answered_count / total_q) * 100)
 
-    # Top Header + Live Clock + Green Submit Button (Always visible at top on phone & laptop)
     h1, h2 = st.columns([2, 1])
     with h1:
         st.markdown(f"<span style='font-size:11px; color:#64748b; font-weight:700;'>EXAM</span><br><span style='font-size:20px; font-weight:800; color:#0f172a;'>Practise — {st.session_state.student}</span>", unsafe_allow_html=True)
@@ -317,12 +339,11 @@ elif not st.session_state.submitted:
             st.session_state.submitted = True
             st.rerun()
     with top_btn2:
-        show_calc = st.toggle("🧮 Calculator", value=False)
+        show_calc = st.toggle("Calculator", value=False)
 
     if show_calc:
         render_calculator()
 
-    # Main Question Card
     st.markdown(f"**Question {idx + 1} of {total_q}**")
     st.markdown(f"<div class='q-text'>{q.question_text}</div>", unsafe_allow_html=True)
     if q.page_reference:
@@ -350,7 +371,7 @@ elif not st.session_state.submitted:
             st.rerun()
 
     st.caption("NAVIGATION BUTTONS")
-    nav1, nav2 = st.columns(2)
+    nav1, nav2, _ = st.columns([1, 1, 2])
     with nav1:
         if st.button("|< Previous", disabled=(idx == 0), use_container_width=True):
             st.session_state.current_q -= 1
@@ -361,8 +382,7 @@ elif not st.session_state.submitted:
             st.rerun()
 
     st.write("")
-    # 5-Column Mobile-Friendly Grid (Matches ExamGuide)
-    cols_per_row = 5
+    cols_per_row = 6
     for row_start in range(0, total_q, cols_per_row):
         grid_cols = st.columns(cols_per_row)
         for offset in range(cols_per_row):
@@ -371,7 +391,7 @@ elif not st.session_state.submitted:
                 if q_num == idx:
                     label = f"[{q_num + 1}]"
                 elif q_num in st.session_state.answers:
-                    label = f":green[**{q_num + 1}**]"
+                    label = f"{q_num + 1}*"
                 else:
                     label = f"{q_num + 1}"
 
