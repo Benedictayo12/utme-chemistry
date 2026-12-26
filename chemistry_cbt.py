@@ -1,7 +1,7 @@
 import streamlit as st
 from google import genai
 from pydantic import BaseModel
-import time
+import time, glob
 
 class Question(BaseModel):
     question_text: str
@@ -21,7 +21,11 @@ client = genai.Client(api_key=api_key)
 
 @st.cache_resource(ttl=86400)
 def load_chemistry_pdf():
-    pdf_doc = client.files.upload(file="utme_chemistry_.pdf.pdf")
+    pdf_files = glob.glob("*.pdf")
+    if not pdf_files:
+        st.error("No PDF file found in the GitHub repository! Please upload your Chemistry PDF.")
+        st.stop()
+    pdf_doc = client.files.upload(file=pdf_files[0])
     while pdf_doc.state.name == "PROCESSING":
         time.sleep(2)
         pdf_doc = client.files.get(name=pdf_doc.name)
