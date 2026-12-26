@@ -167,33 +167,43 @@ def inject_ui_enhancements():
         const btns = doc.querySelectorAll('div.stButton > button');
         btns.forEach(btn => {
             const txt = btn.innerText.trim();
+            const p = btn.querySelector('p');
             if (txt.endsWith('*')) {
                 btn.style.setProperty('background-color', '#28a745', 'important');
-                btn.style.setProperty('border-color', '#28a745', 'important');
-                btn.style.setProperty('color', '#ffffff', 'important');
-                const p = btn.querySelector('p');
+                btn.style.setProperty('border', '1px solid #28a745', 'important');
                 if (p) {
+                    p.style.setProperty('background-color', 'transparent', 'important');
                     p.style.setProperty('color', '#ffffff', 'important');
+                    p.style.setProperty('border-radius', '0', 'important');
+                    p.style.setProperty('padding', '0', 'important');
                     p.innerText = txt.replace('*', '').trim();
                 }
             } else if (txt.startsWith('[') && txt.endsWith(']')) {
                 btn.style.setProperty('background-color', '#ffffff', 'important');
                 btn.style.setProperty('border', '2px solid #334155', 'important');
-                const p = btn.querySelector('p');
                 if (p) {
-                    p.style.setProperty('background-color', '#475569', 'important');
+                    p.style.setProperty('background-color', '#334155', 'important');
                     p.style.setProperty('color', '#ffffff', 'important');
                     p.style.setProperty('border-radius', '50%', 'important');
                     p.style.setProperty('padding', '2px 7px', 'important');
                     p.innerText = txt.replace('[', '').replace(']', '').trim();
+                }
+            } else if (/^\d+$/.test(txt)) {
+                btn.style.setProperty('background-color', '#ffffff', 'important');
+                btn.style.setProperty('border', '1px solid #cbd5e1', 'important');
+                if (p) {
+                    p.style.setProperty('background-color', 'transparent', 'important');
+                    p.style.setProperty('color', '#0f172a', 'important');
+                    p.style.setProperty('border-radius', '0', 'important');
+                    p.style.setProperty('padding', '0', 'important');
                 }
             }
         });
     }
     setInterval(styleGridButtons, 200);
 
-    if (!doc._utmeKeyBoundV3) {
-        doc._utmeKeyBoundV3 = true;
+    if (!doc._utmeKeyBoundV4) {
+        doc._utmeKeyBoundV4 = true;
         doc.addEventListener('keydown', function(e) {
             const tag = e.target.tagName.toLowerCase();
             if (tag === 'input' || tag === 'textarea') return;
@@ -424,17 +434,17 @@ else:
         st.markdown(f"**Question {i + 1}:** {q.question_text}")
         for letter, text in opts.items():
             if letter == correct and letter == user_choice:
-                st.success(f"CORRECT: {letter}) {text}  (Your Choice)")
+                st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>CORRECT: {letter}) {text}</b> — (Your Choice)</div>", unsafe_allow_html=True)
             elif letter == correct:
-                st.success(f"CORRECT ANSWER: {letter}) {text}")
+                st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>CORRECT ANSWER: {letter}) {text}</b></div>", unsafe_allow_html=True)
             elif letter == user_choice:
-                st.error(f"WRONG: {letter}) {text}  (Your Choice)")
+                st.markdown(f"<div style='background:#fee2e2; border-left:4px solid #dc2626; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#7f1d1d;'><b>WRONG: {letter}) {text}</b> — (Your Choice)</div>", unsafe_allow_html=True)
             else:
-                st.write(f"• {letter}) {text}")
+                st.markdown(f"<div style='background:#ffffff; border:1px solid #e2e8f0; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#334155;'>{letter}) {text}</div>", unsafe_allow_html=True)
 
         if not user_choice:
-            st.warning("Unanswered")
+            st.markdown("<div style='background:#fef3c7; color:#92400e; padding:6px 12px; border-radius:5px; margin-top:4px; font-size:13px;'><b>Unanswered</b></div>", unsafe_allow_html=True)
 
-        st.info(f"**Explanation:** {q.explanation}")
+        st.markdown(f"<div style='background:#eff6ff; border-left:4px solid #2563eb; padding:10px 14px; border-radius:5px; margin-top:8px; color:#1e3a8a; font-size:14px;'><b>Explanation:</b> {q.explanation}</div>", unsafe_allow_html=True)
         st.divider()
 
