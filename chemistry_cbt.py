@@ -163,7 +163,8 @@ def inject_keyboard_shortcuts():
     </script>
     """
     components.html(js, height=0)
-    @st.fragment(run_every=1)
+
+@st.fragment(run_every=1)
 def show_timer():
     if "start_time" in st.session_state and not st.session_state.submitted:
         elapsed = int(time.time() - st.session_state.start_time)
@@ -257,6 +258,7 @@ if "quiz" not in st.session_state:
                     except Exception as e:
                         st.error(f"Unexpected Error: {e}")
         st.markdown("</div>", unsafe_allow_html=True)
+
 elif not st.session_state.submitted:
     inject_keyboard_shortcuts()
     questions = st.session_state.quiz.questions
@@ -406,5 +408,3 @@ else:
 
         st.info(f"**Explanation:** {q.explanation}")
         st.divider()
-
-
