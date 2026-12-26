@@ -1,9 +1,9 @@
 import streamlit as st
+import streamlit.components.v1 as components
 from google import genai
 from google.genai.errors import APIError
 from pydantic import BaseModel
 from pypdf import PdfReader, PdfWriter
-from streamlit_shortcuts import add_shortcuts
 import time, glob, random, io
 
 class Question(BaseModel):
@@ -19,20 +19,65 @@ class Question(BaseModel):
 class Quiz(BaseModel):
     questions: list[Question]
 
-st.set_page_config(page_title="UTME Chemistry CBT Simulator", layout="wide")
+st.set_page_config(page_title="UTME Chemistry CBT", layout="wide", initial_sidebar_state="collapsed")
+
+st.markdown("""
+<style>
+    #MainMenu, header, footer {visibility: hidden;}
+    .block-container {padding-top: 1.5rem; padding-bottom: 2rem; max-width: 1200px;}
+    .stApp {background-color: #f4f6f9;}
+    div[data-testid="stRadio"] > div {gap: 10px;}
+    div[data-testid="stRadio"] label {
+        background-color: #ffffff;
+        border: 1px solid #dce1e7;
+        border-radius: 6px;
+        padding: 14px 18px;
+        width: 100%;
+        cursor: pointer;
+    }
+    div[data-testid="stRadio"] label:hover {
+        border-color: #28a745;
+        background-color: #f8fff9;
+    }
+    .exam-card {
+        background-color: #ffffff;
+        padding: 25px;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+    }
+    .q-text {
+        font-size: 17px;
+        color: #1e293b;
+        margin-top: 10px;
+        margin-bottom: 18px;
+        line-height: 1.6;
+    }
+    .badge-mode {
+        background-color: #fee2e2;
+        color: #dc2626;
+        padding: 4px 12px;
+        border-radius: 15px;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-block;
+        margin-bottom: 12px;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 api_key = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=api_key)
 
-def create_random_pdf_slice(max_pages=45):
+def create_random_pdf_slice(num_questions):
     pdf_files = glob.glob("*.pdf")
     if not pdf_files:
         st.error("No PDF file found in the GitHub repository!")
         st.stop()
     reader = PdfReader(pdf_files[0])
     total_pages = len(reader.pages)
-    start_page = random.randint(0, max(0, total_pages - max_pages))
-    end_page = min(total_pages, start_page + max_pages)
+    pages_needed = min(total_pages, max(45, num_questions * 2))
+    start_page = random.randint(0, max(0, total_pages - pages_needed))
+    end_page = min(total_pages, start_page + pages_needed)
 
     writer = PdfWriter()
     for p in range(start_page, end_page):
@@ -43,227 +88,285 @@ def create_random_pdf_slice(max_pages=45):
     buf.seek(0)
     return buf, start_page + 1, end_page
 
-with st.sidebar:
-    st.header("Exam Setup")
-    student_name = st.text_input("Candidate Name")
-    topics = st.multiselect(
-        "Chemistry Topic(s)",
-        [
-            "1. Separation & Purification",
-            "2. Chemical Combination",
-            "3. Kinetic Theory & Gas Laws",
-            "4. Atomic Structure & Bonding",
-            "5. Air",
-            "6. Water",
-            "7. Solubility",
-            "8. Environmental Pollution",
-            "9. Acids, Bases & Salts",
-            "10. Oxidation & Reduction (Redox)",
-            "11. Electrolysis",
-            "12. Energy Changes",
-            "13. Rates of Chemical Reaction",
-            "14. Chemical Equilibria",
-            "15. Non-metals & Compounds",
-            "16. Metals & Compounds",
-            "17. Organic Compounds",
-            "18. Chemistry & Industry"
-        ],
-        default=["1. Separation & Purification"]
-    )
-    num_q = st.slider("Number of Questions", 5, 40, 20)
-    manual_mins = st.number_input("Set Time (Minutes)", min_value=1, max_value=120, value=15)
+def render_calculator():
+    calc_html = """
+    <div style="background:#ffffff; border:1px solid #dce1e7; border-radius:8px; padding:10px; font-family:sans-serif;">
+      <div style="font-size:12px; font-weight:bold; color:#475569; margin-bottom:6px;">UTME CALCULATOR</div>
+      <input id="cdisp" type="text" readonly style="width:100%; box-sizing:border-box; height:36px; font-size:18px; text-align:right; padding:4px 8px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px; background:#f8fafc; color:#0f172a;">
+      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:5px;">
+        <button onclick="clr()" style="padding:8px; background:#fee2e2; color:#b91c1c; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">C</button>
+        <button onclick="bksp()" style="padding:8px; background:#f1f5f9; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">DEL</button>
+        <button onclick="ins('/')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">÷</button>
+        <button onclick="ins('*')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">×</button>
+        <button onclick="ins('7')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">7</button>
+        <button onclick="ins('8')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">8</button>
+        <button onclick="ins('9')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">9</button>
+        <button onclick="ins('-')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">-</button>
+        <button onclick="ins('4')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">4</button>
+        <button onclick="ins('5')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">5</button>
+        <button onclick="ins('6')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">6</button>
+        <button onclick="ins('+')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">+</button>
+        <button onclick="ins('1')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">1</button>
+        <button onclick="ins('2')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">2</button>
+        <button onclick="ins('3')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">3</button>
+        <button onclick="eq()" style="grid-row:span 2; padding:8px; background:#28a745; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">=</button>
+        <button onclick="ins('0')" style="grid-column:span 2; padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">0</button>
+        <button onclick="ins('.')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">.</button>
+      </div>
+    </div>
+    <script>
+      const d = document.getElementById('cdisp');
+      function ins(v) { if(d.value === 'Error') d.value = ''; d.value += v; }
+      function clr() { d.value = ''; }
+      function bksp() { d.value = d.value.slice(0, -1); }
+      function eq() {
+        try { d.value = Number(Function('"use strict";return (' + d.value + ')')().toFixed(6)); }
+        catch(e) { d.value = 'Error'; }
+      }
+    </script>
+    """
+    components.html(calc_html, height=255)
 
-    if st.button("Start UTME Exam", use_container_width=True):
-        if not student_name or not topics:
-            st.warning("Enter your name and choose at least one topic!")
-        else:
-            selected_str = ", ".join(topics)
-            with st.spinner("Generating UTME CBT Environment..."):
-                try:
-                    pdf_slice, p_start, p_end = create_random_pdf_slice(max_pages=45)
-                    pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
-                    while pdf_doc.state.name == "PROCESSING":
-                        time.sleep(1)
-                        pdf_doc = client.files.get(name=pdf_doc.name)
-
-                    prompt = (
-                        f"Extract {num_q} past UTME Chemistry questions on: {selected_str} "
-                        f"from these scanned PDF pages (pages {p_start} to {p_end}). "
-                        "Clean up all chemical formulas and numbers. "
-                        "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
-                        "Set correct_letter strictly to 'A', 'B', 'C', or 'D'. "
-                        "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
-                        "Note original textbook page in page_reference if a diagram is needed."
-                    )
-                    response = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[pdf_doc, prompt],
-                        config={"response_mime_type": "application/json", "response_schema": Quiz}
-                    )
-                    st.session_state.quiz = Quiz.model_validate_json(response.text)
-                    st.session_state.start_time = time.time()
-                    st.session_state.duration = int(manual_mins * 60)
-                    st.session_state.submitted = False
-                    st.session_state.student = student_name
-                    st.session_state.chosen_topics = selected_str
-                    st.session_state.current_q = 0
-                    st.session_state.answers = {}
-                    st.rerun()
-                except APIError as e:
-                    st.error(f"Google API Error ({e.code}): {e.message}")
-                except Exception as e:
-                    st.error(f"Unexpected Error: {e}")
-
-    st.divider()
-    with st.expander("UTME Calculator", expanded=True):
-        if "calc_display" not in st.session_state:
-            st.session_state.calc_display = ""
-        st.text_input("Display", value=st.session_state.calc_display, key="calc_box", disabled=True, label_visibility="collapsed")
-
-        def calc_press(val):
-            if val == "C":
-                st.session_state.calc_display = ""
-            elif val == "=":
-                try:
-                    expr = st.session_state.calc_display.replace("×", "*").replace("÷", "/")
-                    st.session_state.calc_display = str(round(eval(expr), 6))
-                except Exception:
-                    st.session_state.calc_display = "Error"
-            else:
-                st.session_state.calc_display += str(val)
-
-        rows = [
-            ["7", "8", "9", "÷"],
-            ["4", "5", "6", "×"],
-            ["1", "2", "3", "-"],
-            ["C", "0", ".", "+"],
-            ["="]
-        ]
-        for r_idx, row in enumerate(rows):
-            cols = st.columns(len(row))
-            for c_idx, btn in enumerate(row):
-                cols[c_idx].button(btn, key=f"calc_{r_idx}_{c_idx}", on_click=calc_press, args=(btn,), use_container_width=True)
-@st.fragment(run_every=1)
+def inject_keyboard_shortcuts():
+    js = """
+    <script>
+    const doc = window.parent.document;
+    if (!doc._utmeKeyBound) {
+        doc._utmeKeyBound = true;
+        doc.addEventListener('keydown', function(e) {
+            const tag = e.target.tagName.toLowerCase();
+            if (tag === 'input' || tag === 'textarea') return;
+            const k = e.key.toLowerCase();
+            if (['a','b','c','d','n','p','s'].includes(k)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (['a','b','c','d'].includes(k)) {
+                    const idx = ['a','b','c','d'].indexOf(k);
+                    const radios = doc.querySelectorAll('div[data-testid="stRadio"] label');
+                    if (radios[idx]) radios[idx].click();
+                } else if (k === 'n') {
+                    const btns = Array.from(doc.querySelectorAll('button'));
+                    const nextBtn = btns.find(b => b.innerText.includes('Next'));
+                    if (nextBtn) nextBtn.click();
+                } else if (k === 'p') {
+                    const btns = Array.from(doc.querySelectorAll('button'));
+                    const prevBtn = btns.find(b => b.innerText.includes('Previous'));
+                    if (prevBtn) prevBtn.click();
+                } else if (k === 's') {
+                    const btns = Array.from(doc.querySelectorAll('button'));
+                    const subBtn = btns.find(b => b.innerText.trim() === 'Submit');
+                    if (subBtn) subBtn.click();
+                }
+            }
+        }, true);
+    }
+    </script>
+    """
+    components.html(js, height=0)
+    @st.fragment(run_every=1)
 def show_timer():
     if "start_time" in st.session_state and not st.session_state.submitted:
         elapsed = int(time.time() - st.session_state.start_time)
         remaining = max(0, st.session_state.duration - elapsed)
-        mins, secs = divmod(remaining, 60)
-        if remaining <= 60:
-            st.error(f"TIME REMAINING: {mins:02d}:{secs:02d}")
-        else:
-            st.success(f"TIME REMAINING: {mins:02d}:{secs:02d}")
+        hrs, rem = divmod(remaining, 3600)
+        mins, secs = divmod(rem, 60)
+        color = "#dc2626" if remaining <= 60 else "#1e293b"
+        st.markdown(
+            f"<div style='text-align:right; font-size:26px; font-weight:700; color:{color}; font-family:monospace;'>"
+            f"{hrs:02d}:{mins:02d}:{secs:02d}</div>",
+            unsafe_allow_html=True
+        )
         if remaining == 0:
             st.session_state.submitted = True
             st.rerun()
 
 if "quiz" not in st.session_state:
-    st.title("JAMB UTME CHEMISTRY CBT SIMULATOR")
-    st.info("Open the sidebar on the left, enter your name, select your Chemistry topic(s), set your time, and click Start UTME Exam.")
+    _, center_col, _ = st.columns([1, 2, 1])
+    with center_col:
+        st.markdown("<div class='exam-card'>", unsafe_allow_html=True)
+        st.subheader("UTME Chemistry Practice Setup")
+        student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
+        topics = st.multiselect(
+            "Select Chemistry Topic(s)",
+            [
+                "1. Separation & Purification",
+                "2. Chemical Combination",
+                "3. Kinetic Theory & Gas Laws",
+                "4. Atomic Structure & Bonding",
+                "5. Air",
+                "6. Water",
+                "7. Solubility",
+                "8. Environmental Pollution",
+                "9. Acids, Bases & Salts",
+                "10. Oxidation & Reduction (Redox)",
+                "11. Electrolysis",
+                "12. Energy Changes",
+                "13. Rates of Chemical Reaction",
+                "14. Chemical Equilibria",
+                "15. Non-metals & Compounds",
+                "16. Metals & Compounds",
+                "17. Organic Compounds",
+                "18. Chemistry & Industry"
+            ],
+            default=["1. Separation & Purification"]
+        )
+        c1, c2 = st.columns(2)
+        with c1:
+            num_q = st.number_input("Number of Questions", min_value=5, max_value=100, value=30, step=5)
+        with c2:
+            manual_mins = st.number_input("Time (Minutes)", min_value=1, max_value=180, value=20)
 
+        if st.button("Start Exam", type="primary", use_container_width=True):
+            if not student_name or not topics:
+                st.warning("Please enter your name and select at least one topic.")
+            else:
+                selected_str = ", ".join(topics)
+                with st.spinner("Preparing exam questions..."):
+                    try:
+                        pdf_slice, p_start, p_end = create_random_pdf_slice(num_q)
+                        pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
+                        while pdf_doc.state.name == "PROCESSING":
+                            time.sleep(1)
+                            pdf_doc = client.files.get(name=pdf_doc.name)
+
+                        prompt = (
+                            f"Extract {num_q} past UTME Chemistry questions on: {selected_str} "
+                            f"from these scanned PDF pages (pages {p_start} to {p_end}). "
+                            "Clean up all chemical formulas and numbers. "
+                            "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
+                            "Set correct_letter strictly to 'A', 'B', 'C', or 'D'. "
+                            "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
+                            "Note original textbook page in page_reference if a diagram is needed."
+                        )
+                        response = client.models.generate_content(
+                            model="gemini-3.5-flash-lite",
+                            contents=[pdf_doc, prompt],
+                            config={"response_mime_type": "application/json", "response_schema": Quiz}
+                        )
+                        st.session_state.quiz = Quiz.model_validate_json(response.text)
+                        st.session_state.start_time = time.time()
+                        st.session_state.duration = int(manual_mins * 60)
+                        st.session_state.submitted = False
+                        st.session_state.student = student_name
+                        st.session_state.chosen_topics = selected_str
+                        st.session_state.current_q = 0
+                        st.session_state.answers = {}
+                        st.rerun()
+                    except APIError as e:
+                        st.error(f"Google API Error ({e.code}): {e.message}")
+                    except Exception as e:
+                        st.error(f"Unexpected Error: {e}")
+        st.markdown("</div>", unsafe_allow_html=True)
 elif not st.session_state.submitted:
+    inject_keyboard_shortcuts()
     questions = st.session_state.quiz.questions
     total_q = len(questions)
     idx = st.session_state.current_q
     q = questions[idx]
+    answered_count = len(st.session_state.answers)
+    pct_done = int((answered_count / total_q) * 100)
 
-    st.subheader(f"JAMB UTME CHEMISTRY  |  CANDIDATE: {st.session_state.student.upper()}")
-
-    top_col1, top_col2 = st.columns([2, 1])
-    with top_col1:
-        st.caption(f"Topics: {st.session_state.chosen_topics}")
-    with top_col2:
+    h_left, h_right = st.columns([3, 1])
+    with h_left:
+        st.markdown(f"<span style='font-size:12px; color:#64748b;'>EXAM</span><br><span style='font-size:22px; font-weight:700; color:#1e293b;'>Practise — {st.session_state.student}</span>", unsafe_allow_html=True)
+    with h_right:
         show_timer()
 
-    st.divider()
-    st.markdown(f"### Question {idx + 1} of {total_q}")
-    st.info(q.question_text)
-    if q.page_reference:
-        st.caption(f"Textbook Diagram Reference: {q.page_reference}")
+    left_panel, main_panel = st.columns([1, 3.2], gap="large")
 
-    opts_map = {
-        "A": f"A.  {q.option_a}",
-        "B": f"B.  {q.option_b}",
-        "C": f"C.  {q.option_c}",
-        "D": f"D.  {q.option_d}",
-    }
-    saved_letter = st.session_state.answers.get(idx)
-    default_index = ["A", "B", "C", "D"].index(saved_letter) if saved_letter in ["A", "B", "C", "D"] else None
+    with left_panel:
+        st.markdown("<div class='badge-mode'>● Exam Mode</div>", unsafe_allow_html=True)
+        st.markdown(f"**Chemistry**<br><span style='font-size:13px; color:#64748b;'>({answered_count} of {total_q}) {pct_done}%</span>", unsafe_allow_html=True)
+        st.progress(answered_count / total_q)
 
-    chosen_display = st.radio(
-        "Select Answer (or press A, B, C, D on keyboard):",
-        list(opts_map.values()),
-        index=default_index,
-        key=f"radio_{idx}"
-    )
-    if chosen_display:
-        st.session_state.answers[idx] = chosen_display[0]
+        st.markdown("""
+        <style>
+            div.stButton > button[kind="primary"] {
+                background-color: #28a745;
+                border-color: #28a745;
+                color: white;
+                font-weight: 600;
+            }
+            div.stButton > button[kind="primary"]:hover {
+                background-color: #218838;
+                border-color: #1e7e34;
+            }
+        </style>
+        """, unsafe_allow_html=True)
 
-    st.divider()
+        if st.button("Submit", type="primary", use_container_width=True):
+            st.session_state.submitted = True
+            st.rerun()
 
-    def select_letter(letter):
-        st.session_state.answers[idx] = letter
+        st.write("")
+        render_calculator()
 
-    def go_prev():
-        if st.session_state.current_q > 0:
-            st.session_state.current_q -= 1
+    with main_panel:
+        st.markdown("<div class='exam-card'>", unsafe_allow_html=True)
+        m_top1, m_top2 = st.columns([3, 1])
+        with m_top1:
+            st.markdown("**Chemistry**")
+        with m_top2:
+            st.markdown(f"<div style='text-align:right; font-size:13px; color:#64748b;'>({answered_count} of {total_q}) {pct_done}%</div>", unsafe_allow_html=True)
 
-    def go_next():
-        if st.session_state.current_q < total_q - 1:
-            st.session_state.current_q += 1
+        st.divider()
+        st.markdown(f"**Question {idx + 1} of {total_q}**")
+        st.markdown(f"<div class='q-text'>{q.question_text}</div>", unsafe_allow_html=True)
+        if q.page_reference:
+            st.caption(f"Diagram Reference: {q.page_reference}")
 
-    def submit_exam():
-        st.session_state.submitted = True
+        opts_map = {
+            "A": f"A)   {q.option_a}",
+            "B": f"B)   {q.option_b}",
+            "C": f"C)   {q.option_c}",
+            "D": f"D)   {q.option_d}",
+        }
+        saved_letter = st.session_state.answers.get(idx)
+        default_index = ["A", "B", "C", "D"].index(saved_letter) if saved_letter in ["A", "B", "C", "D"] else None
 
-    nav1, nav2, nav3, nav4 = st.columns([1, 1, 1, 1])
-    with nav1:
-        st.button("Previous (P)", on_click=go_prev, disabled=(idx == 0), use_container_width=True)
-    with nav2:
-        st.button("Next (N)", on_click=go_next, disabled=(idx == total_q - 1), use_container_width=True)
-    with nav4:
-        st.button("Submit Exam (S)", on_click=submit_exam, type="primary", use_container_width=True)
+        chosen_display = st.radio(
+            "OPTIONS",
+            list(opts_map.values()),
+            index=default_index,
+            key=f"radio_{idx}"
+        )
+        if chosen_display:
+            new_letter = chosen_display[0]
+            if st.session_state.answers.get(idx) != new_letter:
+                st.session_state.answers[idx] = new_letter
+                st.rerun()
 
-    sc1, sc2, sc3, sc4 = st.columns(4)
-    with sc1:
-        st.button("Option A", on_click=select_letter, args=("A",), key="btn_a")
-    with sc2:
-        st.button("Option B", on_click=select_letter, args=("B",), key="btn_b")
-    with sc3:
-        st.button("Option C", on_click=select_letter, args=("C",), key="btn_c")
-    with sc4:
-        st.button("Option D", on_click=select_letter, args=("D",), key="btn_d")
+        st.write("")
+        st.caption("NAVIGATION BUTTONS")
+        nav1, nav2, _ = st.columns([1, 1, 3])
+        with nav1:
+            if st.button("|< Previous", disabled=(idx == 0), use_container_width=True):
+                st.session_state.current_q -= 1
+                st.rerun()
+        with nav2:
+            if st.button("Next >|", disabled=(idx == total_q - 1), use_container_width=True):
+                st.session_state.current_q += 1
+                st.rerun()
 
-    add_shortcuts(
-        btn_a="a",
-        btn_b="b",
-        btn_c="c",
-        btn_d="d",
-        **{"Next (N)": "n", "Previous (P)": "p", "Submit Exam (S)": "s"}
-    )
+        st.write("")
+        cols_per_row = 15
+        for row_start in range(0, total_q, cols_per_row):
+            grid_cols = st.columns(cols_per_row)
+            for offset in range(cols_per_row):
+                q_num = row_start + offset
+                if q_num < total_q:
+                    if q_num == idx:
+                        label = f"[{q_num + 1}]"
+                    elif q_num in st.session_state.answers:
+                        label = f":green[**{q_num + 1}**]"
+                    else:
+                        label = f"{q_num + 1}"
 
-    st.caption("UTME Keyboard Shortcuts: Press A, B, C, D to pick an option | N = Next | P = Previous | S = Submit")
-    st.divider()
+                    if grid_cols[offset].button(label, key=f"grid_{q_num}", use_container_width=True):
+                        st.session_state.current_q = q_num
+                        st.rerun()
 
-    st.write("**Question Navigator:**  **[ # ]** = Active (Black)  |  **# (Done)** = Answered (Green)  |  **#** = Unanswered (White)")
-    cols_per_row = 10
-    for row_start in range(0, total_q, cols_per_row):
-        grid_cols = st.columns(cols_per_row)
-        for offset in range(cols_per_row):
-            q_num = row_start + offset
-            if q_num < total_q:
-                if q_num == idx:
-                    btn_type = "primary"
-                    label = f"[{q_num + 1}]"
-                elif q_num in st.session_state.answers:
-                    btn_type = "secondary"
-                    label = f":green[**{q_num + 1} ✓**]"
-                else:
-                    btn_type = "secondary"
-                    label = f"{q_num + 1}"
-
-                if grid_cols[offset].button(label, key=f"grid_{q_num}", type=btn_type, use_container_width=True):
-                    st.session_state.current_q = q_num
-                    st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
 
 else:
     questions = st.session_state.quiz.questions
@@ -271,39 +374,37 @@ else:
     score = sum(1 for i, q in enumerate(questions) if st.session_state.answers.get(i) == q.correct_letter)
     pct = round((score / total_q) * 100, 1)
 
-    st.title(f"UTME RESULT SLIP — {st.session_state.student.upper()}")
+    st.subheader(f"Result Slip — {st.session_state.student}")
     m1, m2, m3 = st.columns(3)
     m1.metric("Score", f"{score} / {total_q}")
     m2.metric("Percentage", f"{pct}%")
-    m3.metric("UTME Equivalent (over 100)", f"{round(pct)} / 100")
+    m3.metric("UTME Score (over 100)", f"{round(pct)} / 100")
 
-    if st.button("Take Another Test", type="primary"):
+    if st.button("Start New Exam", type="primary"):
         del st.session_state.quiz
         st.rerun()
 
     st.divider()
-    st.subheader("Detailed Question-by-Question Review")
-
     for i, q in enumerate(questions):
         user_choice = st.session_state.answers.get(i)
         correct = q.correct_letter
         opts = {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d}
 
-        st.markdown(f"### Question {i + 1}")
-        st.write(q.question_text)
-
+        st.markdown(f"**Question {i + 1}:** {q.question_text}")
         for letter, text in opts.items():
             if letter == correct and letter == user_choice:
-                st.success(f"CORRECT: {letter}. {text}  (Your Choice)")
+                st.success(f"CORRECT: {letter}) {text}  (Your Choice)")
             elif letter == correct:
-                st.success(f"CORRECT ANSWER: {letter}. {text}")
+                st.success(f"CORRECT ANSWER: {letter}) {text}")
             elif letter == user_choice:
-                st.error(f"WRONG: {letter}. {text}  (Your Choice)")
+                st.error(f"WRONG: {letter}) {text}  (Your Choice)")
             else:
-                st.write(f"• {letter}. {text}")
+                st.write(f"• {letter}) {text}")
 
         if not user_choice:
-            st.warning("You did not answer this question.")
+            st.warning("Unanswered")
 
-        st.info(f"Explanation (Why {correct} is right & why other options are wrong):\n\n{q.explanation}")
+        st.info(f"**Explanation:** {q.explanation}")
         st.divider()
+
+
