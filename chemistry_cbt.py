@@ -91,7 +91,7 @@ with st.sidebar:
                         "Note the original textbook page number in page_reference if a diagram or table is needed."
                     )
                     response = client.models.generate_content(
-                        model="gemini-2.5-flash",
+                        model="gemini-3.5-flash-lite",
                         contents=[pdf_doc, prompt],
                         config={"response_mime_type": "application/json", "response_schema": Quiz}
                     )
