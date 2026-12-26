@@ -24,43 +24,81 @@ st.set_page_config(page_title="UTME Chemistry CBT", layout="wide", initial_sideb
 st.markdown("""
 <style>
     #MainMenu, header, footer {visibility: hidden;}
-    .block-container {padding-top: 1.5rem; padding-bottom: 2rem; max-width: 1200px;}
-    .stApp {background-color: #f4f6f9;}
-    div[data-testid="stRadio"] > div {gap: 10px;}
+    .block-container {padding-top: 1rem; padding-bottom: 2rem; max-width: 1100px;}
+    .stApp, [data-testid="stAppViewContainer"] {background-color: #f4f6f9 !important;}
+    
+    /* Force dark readable text everywhere even when phone is in Dark Mode */
+    .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp span, .stApp label, .stApp div {
+        color: #0f172a;
+    }
+
+    /* Full-width ExamGuide option cards */
+    div[data-testid="stRadio"] > div {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        gap: 10px !important;
+    }
     div[data-testid="stRadio"] label {
-        background-color: #ffffff;
-        border: 1px solid #dce1e7;
-        border-radius: 6px;
-        padding: 14px 18px;
-        width: 100%;
-        cursor: pointer;
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        padding: 14px 16px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        align-items: center !important;
+        cursor: pointer !important;
+    }
+    div[data-testid="stRadio"] label p {
+        color: #0f172a !important;
+        font-size: 16px !important;
+        margin: 0 !important;
     }
     div[data-testid="stRadio"] label:hover {
-        border-color: #28a745;
-        background-color: #f8fff9;
+        border-color: #28a745 !important;
+        background-color: #f0fdf4 !important;
     }
+
+    /* Style buttons cleanly on light background */
+    div.stButton > button {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        font-weight: 600 !important;
+    }
+    div.stButton > button[kind="primary"] {
+        background-color: #28a745 !important;
+        border-color: #28a745 !important;
+        color: #ffffff !important;
+    }
+    div.stButton > button[kind="primary"] p {
+        color: #ffffff !important;
+    }
+
     .exam-card {
         background-color: #ffffff;
-        padding: 25px;
+        padding: 20px;
         border-radius: 8px;
         border: 1px solid #e2e8f0;
+        margin-bottom: 12px;
     }
     .q-text {
         font-size: 17px;
-        color: #1e293b;
-        margin-top: 10px;
-        margin-bottom: 18px;
-        line-height: 1.6;
+        font-weight: 500;
+        color: #0f172a !important;
+        margin-top: 8px;
+        margin-bottom: 14px;
+        line-height: 1.55;
     }
     .badge-mode {
         background-color: #fee2e2;
-        color: #dc2626;
+        color: #dc2626 !important;
         padding: 4px 12px;
         border-radius: 15px;
         font-size: 13px;
         font-weight: 600;
         display: inline-block;
-        margin-bottom: 12px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -90,28 +128,27 @@ def create_random_pdf_slice(num_questions):
 
 def render_calculator():
     calc_html = """
-    <div style="background:#ffffff; border:1px solid #dce1e7; border-radius:8px; padding:10px; font-family:sans-serif;">
-      <div style="font-size:12px; font-weight:bold; color:#475569; margin-bottom:6px;">UTME CALCULATOR</div>
+    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-family:sans-serif;">
       <input id="cdisp" type="text" readonly style="width:100%; box-sizing:border-box; height:36px; font-size:18px; text-align:right; padding:4px 8px; margin-bottom:8px; border:1px solid #cbd5e1; border-radius:4px; background:#f8fafc; color:#0f172a;">
       <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:5px;">
         <button onclick="clr()" style="padding:8px; background:#fee2e2; color:#b91c1c; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">C</button>
-        <button onclick="bksp()" style="padding:8px; background:#f1f5f9; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">DEL</button>
-        <button onclick="ins('/')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">÷</button>
-        <button onclick="ins('*')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">×</button>
-        <button onclick="ins('7')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">7</button>
-        <button onclick="ins('8')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">8</button>
-        <button onclick="ins('9')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">9</button>
-        <button onclick="ins('-')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">-</button>
-        <button onclick="ins('4')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">4</button>
-        <button onclick="ins('5')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">5</button>
-        <button onclick="ins('6')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">6</button>
-        <button onclick="ins('+')" style="padding:8px; background:#e2e8f0; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">+</button>
-        <button onclick="ins('1')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">1</button>
-        <button onclick="ins('2')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">2</button>
-        <button onclick="ins('3')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">3</button>
+        <button onclick="bksp()" style="padding:8px; background:#f1f5f9; color:#0f172a; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">DEL</button>
+        <button onclick="ins('/')" style="padding:8px; background:#e2e8f0; color:#0f172a; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">÷</button>
+        <button onclick="ins('*')" style="padding:8px; background:#e2e8f0; color:#0f172a; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">×</button>
+        <button onclick="ins('7')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">7</button>
+        <button onclick="ins('8')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">8</button>
+        <button onclick="ins('9')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">9</button>
+        <button onclick="ins('-')" style="padding:8px; background:#e2e8f0; color:#0f172a; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">-</button>
+        <button onclick="ins('4')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">4</button>
+        <button onclick="ins('5')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">5</button>
+        <button onclick="ins('6')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">6</button>
+        <button onclick="ins('+')" style="padding:8px; background:#e2e8f0; color:#0f172a; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">+</button>
+        <button onclick="ins('1')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">1</button>
+        <button onclick="ins('2')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">2</button>
+        <button onclick="ins('3')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">3</button>
         <button onclick="eq()" style="grid-row:span 2; padding:8px; background:#28a745; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">=</button>
-        <button onclick="ins('0')" style="grid-column:span 2; padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">0</button>
-        <button onclick="ins('.')" style="padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">.</button>
+        <button onclick="ins('0')" style="grid-column:span 2; padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">0</button>
+        <button onclick="ins('.')" style="padding:8px; background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; border-radius:4px; cursor:pointer;">.</button>
       </div>
     </div>
     <script>
@@ -125,7 +162,7 @@ def render_calculator():
       }
     </script>
     """
-    components.html(calc_html, height=255)
+    components.html(calc_html, height=235)
 
 def inject_keyboard_shortcuts():
     js = """
@@ -163,7 +200,6 @@ def inject_keyboard_shortcuts():
     </script>
     """
     components.html(js, height=0)
-
 @st.fragment(run_every=1)
 def show_timer():
     if "start_time" in st.session_state and not st.session_state.submitted:
@@ -171,9 +207,9 @@ def show_timer():
         remaining = max(0, st.session_state.duration - elapsed)
         hrs, rem = divmod(remaining, 3600)
         mins, secs = divmod(rem, 60)
-        color = "#dc2626" if remaining <= 60 else "#1e293b"
+        color = "#dc2626" if remaining <= 60 else "#0f172a"
         st.markdown(
-            f"<div style='text-align:right; font-size:26px; font-weight:700; color:{color}; font-family:monospace;'>"
+            f"<div style='text-align:right; font-size:24px; font-weight:800; color:{color}; font-family:monospace;'>"
             f"{hrs:02d}:{mins:02d}:{secs:02d}</div>",
             unsafe_allow_html=True
         )
@@ -184,8 +220,7 @@ def show_timer():
 if "quiz" not in st.session_state:
     _, center_col, _ = st.columns([1, 2, 1])
     with center_col:
-        st.markdown("<div class='exam-card'>", unsafe_allow_html=True)
-        st.subheader("UTME Chemistry Practice Setup")
+        st.markdown("### UTME Chemistry Practice Setup")
         student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
         topics = st.multiselect(
             "Select Chemistry Topic(s)",
@@ -257,8 +292,6 @@ if "quiz" not in st.session_state:
                         st.error(f"Google API Error ({e.code}): {e.message}")
                     except Exception as e:
                         st.error(f"Unexpected Error: {e}")
-        st.markdown("</div>", unsafe_allow_html=True)
-
 elif not st.session_state.submitted:
     inject_keyboard_shortcuts()
     questions = st.session_state.quiz.questions
@@ -268,107 +301,83 @@ elif not st.session_state.submitted:
     answered_count = len(st.session_state.answers)
     pct_done = int((answered_count / total_q) * 100)
 
-    h_left, h_right = st.columns([3, 1])
-    with h_left:
-        st.markdown(f"<span style='font-size:12px; color:#64748b;'>EXAM</span><br><span style='font-size:22px; font-weight:700; color:#1e293b;'>Practise — {st.session_state.student}</span>", unsafe_allow_html=True)
-    with h_right:
+    # Top Header + Live Clock + Green Submit Button (Always visible at top on phone & laptop)
+    h1, h2 = st.columns([2, 1])
+    with h1:
+        st.markdown(f"<span style='font-size:11px; color:#64748b; font-weight:700;'>EXAM</span><br><span style='font-size:20px; font-weight:800; color:#0f172a;'>Practise — {st.session_state.student}</span>", unsafe_allow_html=True)
+    with h2:
         show_timer()
 
-    left_panel, main_panel = st.columns([1, 3.2], gap="large")
+    st.markdown(f"<div class='badge-mode'>● Exam Mode</div> &nbsp; <b>Chemistry</b> ({answered_count} of {total_q}) {pct_done}%", unsafe_allow_html=True)
+    st.progress(answered_count / total_q)
 
-    with left_panel:
-        st.markdown("<div class='badge-mode'>● Exam Mode</div>", unsafe_allow_html=True)
-        st.markdown(f"**Chemistry**<br><span style='font-size:13px; color:#64748b;'>({answered_count} of {total_q}) {pct_done}%</span>", unsafe_allow_html=True)
-        st.progress(answered_count / total_q)
-
-        st.markdown("""
-        <style>
-            div.stButton > button[kind="primary"] {
-                background-color: #28a745;
-                border-color: #28a745;
-                color: white;
-                font-weight: 600;
-            }
-            div.stButton > button[kind="primary"]:hover {
-                background-color: #218838;
-                border-color: #1e7e34;
-            }
-        </style>
-        """, unsafe_allow_html=True)
-
+    top_btn1, top_btn2 = st.columns([1, 1])
+    with top_btn1:
         if st.button("Submit", type="primary", use_container_width=True):
             st.session_state.submitted = True
             st.rerun()
+    with top_btn2:
+        show_calc = st.toggle("🧮 Calculator", value=False)
 
-        st.write("")
+    if show_calc:
         render_calculator()
 
-    with main_panel:
-        st.markdown("<div class='exam-card'>", unsafe_allow_html=True)
-        m_top1, m_top2 = st.columns([3, 1])
-        with m_top1:
-            st.markdown("**Chemistry**")
-        with m_top2:
-            st.markdown(f"<div style='text-align:right; font-size:13px; color:#64748b;'>({answered_count} of {total_q}) {pct_done}%</div>", unsafe_allow_html=True)
+    # Main Question Card
+    st.markdown(f"**Question {idx + 1} of {total_q}**")
+    st.markdown(f"<div class='q-text'>{q.question_text}</div>", unsafe_allow_html=True)
+    if q.page_reference:
+        st.caption(f"Diagram Reference: {q.page_reference}")
 
-        st.divider()
-        st.markdown(f"**Question {idx + 1} of {total_q}**")
-        st.markdown(f"<div class='q-text'>{q.question_text}</div>", unsafe_allow_html=True)
-        if q.page_reference:
-            st.caption(f"Diagram Reference: {q.page_reference}")
+    opts_map = {
+        "A": f"A)   {q.option_a}",
+        "B": f"B)   {q.option_b}",
+        "C": f"C)   {q.option_c}",
+        "D": f"D)   {q.option_d}",
+    }
+    saved_letter = st.session_state.answers.get(idx)
+    default_index = ["A", "B", "C", "D"].index(saved_letter) if saved_letter in ["A", "B", "C", "D"] else None
 
-        opts_map = {
-            "A": f"A)   {q.option_a}",
-            "B": f"B)   {q.option_b}",
-            "C": f"C)   {q.option_c}",
-            "D": f"D)   {q.option_d}",
-        }
-        saved_letter = st.session_state.answers.get(idx)
-        default_index = ["A", "B", "C", "D"].index(saved_letter) if saved_letter in ["A", "B", "C", "D"] else None
+    chosen_display = st.radio(
+        "OPTIONS",
+        list(opts_map.values()),
+        index=default_index,
+        key=f"radio_{idx}"
+    )
+    if chosen_display:
+        new_letter = chosen_display[0]
+        if st.session_state.answers.get(idx) != new_letter:
+            st.session_state.answers[idx] = new_letter
+            st.rerun()
 
-        chosen_display = st.radio(
-            "OPTIONS",
-            list(opts_map.values()),
-            index=default_index,
-            key=f"radio_{idx}"
-        )
-        if chosen_display:
-            new_letter = chosen_display[0]
-            if st.session_state.answers.get(idx) != new_letter:
-                st.session_state.answers[idx] = new_letter
-                st.rerun()
+    st.caption("NAVIGATION BUTTONS")
+    nav1, nav2 = st.columns(2)
+    with nav1:
+        if st.button("|< Previous", disabled=(idx == 0), use_container_width=True):
+            st.session_state.current_q -= 1
+            st.rerun()
+    with nav2:
+        if st.button("Next >|", disabled=(idx == total_q - 1), use_container_width=True):
+            st.session_state.current_q += 1
+            st.rerun()
 
-        st.write("")
-        st.caption("NAVIGATION BUTTONS")
-        nav1, nav2, _ = st.columns([1, 1, 3])
-        with nav1:
-            if st.button("|< Previous", disabled=(idx == 0), use_container_width=True):
-                st.session_state.current_q -= 1
-                st.rerun()
-        with nav2:
-            if st.button("Next >|", disabled=(idx == total_q - 1), use_container_width=True):
-                st.session_state.current_q += 1
-                st.rerun()
+    st.write("")
+    # 5-Column Mobile-Friendly Grid (Matches ExamGuide)
+    cols_per_row = 5
+    for row_start in range(0, total_q, cols_per_row):
+        grid_cols = st.columns(cols_per_row)
+        for offset in range(cols_per_row):
+            q_num = row_start + offset
+            if q_num < total_q:
+                if q_num == idx:
+                    label = f"[{q_num + 1}]"
+                elif q_num in st.session_state.answers:
+                    label = f":green[**{q_num + 1}**]"
+                else:
+                    label = f"{q_num + 1}"
 
-        st.write("")
-        cols_per_row = 15
-        for row_start in range(0, total_q, cols_per_row):
-            grid_cols = st.columns(cols_per_row)
-            for offset in range(cols_per_row):
-                q_num = row_start + offset
-                if q_num < total_q:
-                    if q_num == idx:
-                        label = f"[{q_num + 1}]"
-                    elif q_num in st.session_state.answers:
-                        label = f":green[**{q_num + 1}**]"
-                    else:
-                        label = f"{q_num + 1}"
-
-                    if grid_cols[offset].button(label, key=f"grid_{q_num}", use_container_width=True):
-                        st.session_state.current_q = q_num
-                        st.rerun()
-
-        st.markdown("</div>", unsafe_allow_html=True)
+                if grid_cols[offset].button(label, key=f"grid_{q_num}", use_container_width=True):
+                    st.session_state.current_q = q_num
+                    st.rerun()
 
 else:
     questions = st.session_state.quiz.questions
@@ -408,3 +417,4 @@ else:
 
         st.info(f"**Explanation:** {q.explanation}")
         st.divider()
+
