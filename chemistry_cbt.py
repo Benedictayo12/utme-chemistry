@@ -166,9 +166,14 @@ def inject_ui_enhancements():
     function styleGridButtons() {
         const btns = doc.querySelectorAll('div.stButton > button');
         btns.forEach(btn => {
-            const txt = btn.innerText.trim();
             const p = btn.querySelector('p');
-            if (txt.endsWith('*')) {
+            const raw = p ? p.innerText.trim() : btn.innerText.trim();
+            if (raw.endsWith('*') || raw.startsWith('[') || /^\d+$/.test(raw)) {
+                btn.setAttribute('data-utme', raw);
+            }
+            const state = btn.getAttribute('data-utme') || raw;
+
+            if (state.endsWith('*')) {
                 btn.style.setProperty('background-color', '#28a745', 'important');
                 btn.style.setProperty('border', '1px solid #28a745', 'important');
                 if (p) {
@@ -176,9 +181,9 @@ def inject_ui_enhancements():
                     p.style.setProperty('color', '#ffffff', 'important');
                     p.style.setProperty('border-radius', '0', 'important');
                     p.style.setProperty('padding', '0', 'important');
-                    p.innerText = txt.replace('*', '').trim();
+                    p.innerText = state.replace('*', '').trim();
                 }
-            } else if (txt.startsWith('[') && txt.endsWith(']')) {
+            } else if (state.startsWith('[') && state.endsWith(']')) {
                 btn.style.setProperty('background-color', '#ffffff', 'important');
                 btn.style.setProperty('border', '2px solid #334155', 'important');
                 if (p) {
@@ -186,9 +191,9 @@ def inject_ui_enhancements():
                     p.style.setProperty('color', '#ffffff', 'important');
                     p.style.setProperty('border-radius', '50%', 'important');
                     p.style.setProperty('padding', '2px 7px', 'important');
-                    p.innerText = txt.replace('[', '').replace(']', '').trim();
+                    p.innerText = state.replace('[', '').replace(']', '').trim();
                 }
-            } else if (/^\d+$/.test(txt)) {
+            } else if (/^\d+$/.test(state)) {
                 btn.style.setProperty('background-color', '#ffffff', 'important');
                 btn.style.setProperty('border', '1px solid #cbd5e1', 'important');
                 if (p) {
