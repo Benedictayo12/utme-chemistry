@@ -21,7 +21,7 @@ client = genai.Client(api_key=api_key)
 
 @st.cache_resource(ttl=86400)
 def load_chemistry_pdf():
-    pdf_doc = client.files.upload(file="utme_chemistry.pdf")
+    pdf_doc = client.files.upload(file="utme_chemistry_.pdf.pdf")
     while pdf_doc.state.name == "PROCESSING":
         time.sleep(2)
         pdf_doc = client.files.get(name=pdf_doc.name)
