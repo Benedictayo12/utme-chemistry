@@ -1,0 +1,111 @@
+import streamlit as st
+from google import genai
+from pydantic import BaseModel
+import time
+
+class Question(BaseModel):
+    question_text: str
+    page_reference: str
+    options: list[str]
+    correct_answer: str
+    explanation: str
+
+class Quiz(BaseModel):
+    questions: list[Question]
+
+st.set_page_config(page_title="UTME Chemistry CBT", layout="centered")
+st.title("🧪 UTME Chemistry CBT")
+
+api_key = st.secrets["GEMINI_API_KEY"]
+client = genai.Client(api_key=api_key)
+
+@st.cache_resource(ttl=86400)
+def load_chemistry_pdf():
+    pdf_doc = client.files.upload(file="utme_chemistry.pdf")
+    while pdf_doc.state.name == "PROCESSING":
+        time.sleep(2)
+        pdf_doc = client.files.get(name=pdf_doc.name)
+    return pdf_doc
+
+with st.sidebar:
+    st.header("Start Your Test")
+    student_name = st.text_input("Enter Your Name")
+    topic = st.selectbox("Choose Chemistry Topic", [
+        "Separation Techniques & Particulate Nature",
+        "Stoichiometry & Mole Concept",
+        "Gas Laws",
+        "Atomic Structure & Chemical Bonding",
+        "Acids, Bases & Salts",
+        "Redox & Electrochemistry",
+        "Chemical Equilibrium & Rates of Reaction",
+        "Thermochemistry",
+        "Metals, Non-metals & Their Compounds",
+        "Organic Chemistry"
+    ])
+    num_q = st.slider("Number of Questions", 5, 40, 15)
+    seconds_per_q = 45
+    st.info(f"⏱️ Time: {(num_q * seconds_per_q) // 60} mins {(num_q * seconds_per_q) % 60} secs")
+
+    if st.button("Start Exam"):
+        if not student_name:
+            st.warning("Please type your name first!")
+        else:
+            with st.spinner("Scanning 371 pages for your Chemistry questions..."):
+                pdf_doc = load_chemistry_pdf()
+                prompt = (
+                    f"Extract {num_q} past UTME Chemistry questions strictly on '{topic}' from this 371-page scanned PDF. "
+                    "Pull from a variety of pages across the document. Fix any blurry chemical formulas or numbers. "
+                    "Ensure correct_answer matches one option word-for-word. "
+                    "Note the PDF page number in page_reference if a diagram or table is needed."
+                )
+                response = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=[pdf_doc, prompt],
+                    config={"response_mime_type": "application/json", "response_schema": Quiz}
+                )
+                st.session_state.quiz = Quiz.model_validate_json(response.text)
+                st.session_state.start_time = time.time()
+                st.session_state.duration = num_q * seconds_per_q
+                st.session_state.submitted = False
+                st.session_state.student = student_name
+                st.rerun()
+
+@st.fragment(run_every=1)
+def show_timer():
+    if "start_time" in st.session_state and not st.session_state.submitted:
+        elapsed = int(time.time() - st.session_state.start_time)
+        remaining = max(0, st.session_state.duration - elapsed)
+        mins, secs = divmod(remaining, 60)
+        st.warning(f"⏱️ Time Left: {mins:02d}:{secs:02d}")
+        if remaining == 0:
+            st.session_state.submitted = True
+            st.rerun()
+
+if "quiz" in st.session_state:
+    show_timer()
+    st.write(f"**Student:** {st.session_state.student} | **Topic:** {topic}")
+    st.divider()
+
+    user_answers = {}
+    for i, q in enumerate(st.session_state.quiz.questions):
+        st.subheader(f"Question {i+1}")
+        st.write(q.question_text)
+        if q.page_reference:
+            st.caption(f"📄 Diagram Reference: {q.page_reference}")
+        user_answers[i] = st.radio("Select option:", q.options, key=f"q_{i}", index=None, disabled=st.session_state.submitted)
+
+    if not st.session_state.submitted and st.button("Submit Exam", type="primary"):
+        st.session_state.submitted = True
+        st.rerun()
+
+    if st.session_state.submitted:
+        st.header("📊 Results")
+        score = 0
+        for i, q in enumerate(st.session_state.quiz.questions):
+            if user_answers.get(i) == q.correct_answer:
+                score += 1
+                st.success(f"Q{i+1}: Correct! ({q.correct_answer})")
+            else:
+                st.error(f"Q{i+1}: Wrong. You picked `{user_answers.get(i)}` | Correct: **{q.correct_answer}**")
+            st.info(f"Explanation: {q.explanation}")
+        st.metric("Final Score", f"{score} / {len(st.session_state.quiz.questions)}")
