@@ -30,32 +30,45 @@ def load_chemistry_pdf():
 with st.sidebar:
     st.header("Start Your Test")
     student_name = st.text_input("Enter Your Name")
-    topic = st.selectbox("Choose Chemistry Topic", [
-        "Separation Techniques & Particulate Nature",
-        "Stoichiometry & Mole Concept",
-        "Gas Laws",
-        "Atomic Structure & Chemical Bonding",
-        "Acids, Bases & Salts",
-        "Redox & Electrochemistry",
-        "Chemical Equilibrium & Rates of Reaction",
-        "Thermochemistry",
-        "Metals, Non-metals & Their Compounds",
-        "Organic Chemistry"
-    ])
+    topics = st.multiselect(
+        "Choose Chemistry Topic(s)",
+        [
+            "1. Separation & Purification",
+            "2. Chemical Combination",
+            "3. Kinetic Theory & Gas Laws",
+            "4. Atomic Structure & Bonding",
+            "5. Air",
+            "6. Water",
+            "7. Solubility",
+            "8. Environmental Pollution",
+            "9. Acids, Bases & Salts",
+            "10. Oxidation & Reduction (Redox)",
+            "11. Electrolysis",
+            "12. Energy Changes",
+            "13. Rates of Chemical Reaction",
+            "14. Chemical Equilibria",
+            "15. Non-metals & Compounds",
+            "16. Metals & Compounds",
+            "17. Organic Compounds",
+            "18. Chemistry & Industry"
+        ],
+        default=["1. Separation & Purification"]
+    )
     num_q = st.slider("Number of Questions", 5, 40, 15)
     seconds_per_q = 45
     st.info(f"⏱️ Time: {(num_q * seconds_per_q) // 60} mins {(num_q * seconds_per_q) % 60} secs")
 
     if st.button("Start Exam"):
-        if not student_name:
-            st.warning("Please type your name first!")
+        if not student_name or not topics:
+            st.warning("Please enter your name and pick at least one topic!")
         else:
+            selected_str = ", ".join(topics)
             with st.spinner("Scanning 371 pages for your Chemistry questions..."):
                 pdf_doc = load_chemistry_pdf()
                 prompt = (
-                    f"Extract {num_q} past UTME Chemistry questions strictly on '{topic}' from this 371-page scanned PDF. "
-                    "Pull from a variety of pages across the document. Fix any blurry chemical formulas or numbers. "
-                    "Ensure correct_answer matches one option word-for-word. "
+                    f"Extract {num_q} past UTME Chemistry questions balanced across these topic(s): {selected_str} "
+                    "from this 371-page scanned PDF. Pull from a variety of pages across the document. "
+                    "Fix any blurry chemical formulas or numbers. Ensure correct_answer matches one option word-for-word. "
                     "Note the PDF page number in page_reference if a diagram or table is needed."
                 )
                 response = client.models.generate_content(
@@ -68,6 +81,7 @@ with st.sidebar:
                 st.session_state.duration = num_q * seconds_per_q
                 st.session_state.submitted = False
                 st.session_state.student = student_name
+                st.session_state.chosen_topics = selected_str
                 st.rerun()
 
 @st.fragment(run_every=1)
@@ -83,7 +97,8 @@ def show_timer():
 
 if "quiz" in st.session_state:
     show_timer()
-    st.write(f"**Student:** {st.session_state.student} | **Topic:** {topic}")
+    st.write(f"**Student:** {st.session_state.student}")
+    st.caption(f"**Topics:** {st.session_state.chosen_topics}")
     st.divider()
 
     user_answers = {}
