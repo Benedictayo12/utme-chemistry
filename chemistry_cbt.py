@@ -1,7 +1,9 @@
 import streamlit as st
 from google import genai
+from google.genai.errors import APIError
 from pydantic import BaseModel
-import time, glob
+from pypdf import PdfReader, PdfWriter
+import time, glob, random, io
 
 class Question(BaseModel):
     question_text: str
@@ -19,17 +21,24 @@ st.title("🧪 UTME Chemistry CBT")
 api_key = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=api_key)
 
-@st.cache_resource(ttl=86400)
-def load_chemistry_pdf():
+def create_random_pdf_slice(max_pages=45):
     pdf_files = glob.glob("*.pdf")
     if not pdf_files:
-        st.error("No PDF file found in the GitHub repository! Please upload your Chemistry PDF.")
+        st.error("No PDF file found in the GitHub repository!")
         st.stop()
-    pdf_doc = client.files.upload(file=pdf_files[0])
-    while pdf_doc.state.name == "PROCESSING":
-        time.sleep(2)
-        pdf_doc = client.files.get(name=pdf_doc.name)
-    return pdf_doc
+    reader = PdfReader(pdf_files[0])
+    total_pages = len(reader.pages)
+    start_page = random.randint(0, max(0, total_pages - max_pages))
+    end_page = min(total_pages, start_page + max_pages)
+
+    writer = PdfWriter()
+    for p in range(start_page, end_page):
+        writer.add_page(reader.pages[p])
+
+    buf = io.BytesIO()
+    writer.write(buf)
+    buf.seek(0)
+    return buf, start_page + 1, end_page
 
 with st.sidebar:
     st.header("Start Your Test")
@@ -67,26 +76,36 @@ with st.sidebar:
             st.warning("Please enter your name and pick at least one topic!")
         else:
             selected_str = ", ".join(topics)
-            with st.spinner("Scanning 371 pages for your Chemistry questions..."):
-                pdf_doc = load_chemistry_pdf()
-                prompt = (
-                    f"Extract {num_q} past UTME Chemistry questions balanced across these topic(s): {selected_str} "
-                    "from this 371-page scanned PDF. Pull from a variety of pages across the document. "
-                    "Fix any blurry chemical formulas or numbers. Ensure correct_answer matches one option word-for-word. "
-                    "Note the PDF page number in page_reference if a diagram or table is needed."
-                )
-                response = client.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=[pdf_doc, prompt],
-                    config={"response_mime_type": "application/json", "response_schema": Quiz}
-                )
-                st.session_state.quiz = Quiz.model_validate_json(response.text)
-                st.session_state.start_time = time.time()
-                st.session_state.duration = num_q * seconds_per_q
-                st.session_state.submitted = False
-                st.session_state.student = student_name
-                st.session_state.chosen_topics = selected_str
-                st.rerun()
+            with st.spinner("Scanning pages and building your Chemistry test..."):
+                try:
+                    pdf_slice, p_start, p_end = create_random_pdf_slice(max_pages=45)
+                    pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
+                    while pdf_doc.state.name == "PROCESSING":
+                        time.sleep(1)
+                        pdf_doc = client.files.get(name=pdf_doc.name)
+
+                    prompt = (
+                        f"Extract {num_q} past UTME Chemistry questions on: {selected_str} "
+                        f"from these scanned PDF pages (pages {p_start} to {p_end} of the textbook). "
+                        "Fix any blurry chemical formulas or numbers. Ensure correct_answer matches one option word-for-word. "
+                        "Note the original textbook page number in page_reference if a diagram or table is needed."
+                    )
+                    response = client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=[pdf_doc, prompt],
+                        config={"response_mime_type": "application/json", "response_schema": Quiz}
+                    )
+                    st.session_state.quiz = Quiz.model_validate_json(response.text)
+                    st.session_state.start_time = time.time()
+                    st.session_state.duration = num_q * seconds_per_q
+                    st.session_state.submitted = False
+                    st.session_state.student = student_name
+                    st.session_state.chosen_topics = selected_str
+                    st.rerun()
+                except APIError as e:
+                    st.error(f"Google API Error ({e.code}): {e.message}")
+                except Exception as e:
+                    st.error(f"Unexpected Error: {e}")
 
 @st.fragment(run_every=1)
 def show_timer():
