@@ -120,6 +120,40 @@ def create_random_pdf_slice(num_questions):
     writer.write(buf)
     buf.seek(0)
     return buf, start_page + 1, end_page
+
+def generate_quiz_with_fallback(pdf_doc, prompt):
+    models_to_try = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.1-flash-lite",
+    ]
+    last_error = None
+    for model_name in models_to_try:
+        for _ in range(2):
+            try:
+                return client.models.generate_content(
+                    model=model_name,
+                    contents=[pdf_doc, prompt],
+                    config={
+                        "response_mime_type": "application/json",
+                        "response_schema": Quiz,
+                    },
+                )
+            except APIError as e:
+                last_error = e
+                if e.code in (429, 500, 502, 503, 504):
+                    time.sleep(2)
+                    continue
+                raise e
+            except Exception as e:
+                last_error = e
+                err_str = str(e).lower()
+                if any(k in err_str for k in ("503", "429", "unavailable", "overloaded", "resource_exhausted")):
+                    time.sleep(2)
+                    continue
+                raise e
+    raise RuntimeError(f"All AI models are temporarily busy ({last_error}). Please tap Start Exam again.")
+
 def render_calculator():
     calc_html = """
     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-family:sans-serif;">
@@ -238,6 +272,7 @@ def inject_ui_enhancements(active_num, answered_nums):
     </script>
     """
     components.html(js, height=0)
+
 @st.fragment(run_every=1)
 def show_timer():
     if "start_time" in st.session_state and not st.session_state.submitted:
@@ -294,6 +329,7 @@ if "quiz" not in st.session_state:
         else:
             selected_str = ", ".join(topics)
             with st.spinner("Preparing exam questions..."):
+                pdf_doc = None
                 try:
                     pdf_slice, p_start, p_end = create_random_pdf_slice(num_q)
                     pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
@@ -310,11 +346,7 @@ if "quiz" not in st.session_state:
                         "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
                         "Note original textbook page in page_reference if a diagram is needed."
                     )
-                    response = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[pdf_doc, prompt],
-                        config={"response_mime_type": "application/json", "response_schema": Quiz}
-                    )
+                    response = generate_quiz_with_fallback(pdf_doc, prompt)
                     st.session_state.quiz = Quiz.model_validate_json(response.text)
                     st.session_state.start_time = time.time()
                     st.session_state.duration = int(manual_mins * 60)
@@ -327,7 +359,14 @@ if "quiz" not in st.session_state:
                 except APIError as e:
                     st.error(f"Google API Error ({e.code}): {e.message}")
                 except Exception as e:
-                    st.error(f"Unexpected Error: {e}")
+                    st.error(f"Could not start exam: {e}")
+                finally:
+                    if pdf_doc is not None:
+                        try:
+                            client.files.delete(name=pdf_doc.name)
+                        except Exception:
+                            pass
+
 elif not st.session_state.submitted:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
@@ -413,12 +452,25 @@ else:
     total_q = len(questions)
     score = sum(1 for i, q in enumerate(questions) if st.session_state.answers.get(i) == q.correct_letter)
     pct = round((score / total_q) * 100, 1)
+    utme_score = round(pct)
 
     st.subheader(f"Result Slip — {st.session_state.student}")
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Score", f"{score} / {total_q}")
-    m2.metric("Percentage", f"{pct}%")
-    m3.metric("UTME Score (over 100)", f"{round(pct)} / 100")
+    st.markdown(f"""
+    <div style="display:flex; gap:10px; margin:12px 0 18px 0;">
+        <div style="flex:1; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:12px; text-align:center;">
+            <div style="font-size:11px; color:#166534; font-weight:700;">SCORE</div>
+            <div style="font-size:22px; color:#14532d; font-weight:800; margin-top:4px;">{score} / {total_q}</div>
+        </div>
+        <div style="flex:1; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px; text-align:center;">
+            <div style="font-size:11px; color:#1e40af; font-weight:700;">PERCENTAGE</div>
+            <div style="font-size:22px; color:#1e3a8a; font-weight:800; margin-top:4px;">{pct}%</div>
+        </div>
+        <div style="flex:1; background:#fefce8; border:1px solid #fef08a; border-radius:10px; padding:12px; text-align:center;">
+            <div style="font-size:11px; color:#854d0e; font-weight:700;">UTME SCORE</div>
+            <div style="font-size:22px; color:#713f12; font-weight:800; margin-top:4px;">{utme_score} / 100</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
     if st.button("Start New Exam", type="primary"):
         del st.session_state.quiz
@@ -446,4 +498,5 @@ else:
 
         st.markdown(f"<div style='background:#eff6ff; border-left:4px solid #2563eb; padding:10px 14px; border-radius:5px; margin-top:8px; color:#1e3a8a; font-size:14px;'><b>💡 Explanation:</b> {q.explanation}</div>", unsafe_allow_html=True)
         st.divider()
+
 
