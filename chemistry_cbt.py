@@ -4,7 +4,8 @@ from google import genai
 from google.genai.errors import APIError
 from pydantic import BaseModel
 from pypdf import PdfReader
-import time, glob
+import time, glob, json, random
+from datetime import datetime
 
 class Question(BaseModel):
     question_text: str
@@ -60,14 +61,14 @@ st.markdown("""
         font-size: 14px !important;
         margin: 0 !important;
     }
-    div.stButton > button {
+    div.stButton > button, div.stDownloadButton > button {
         background-color: #ffffff !important;
         color: #0f172a !important;
         border: 1px solid #cbd5e1 !important;
         border-radius: 6px !important;
-        padding: 2px 6px !important;
+        padding: 4px 8px !important;
         min-height: 36px !important;
-        height: 36px !important;
+        height: auto !important;
         font-size: 13px !important;
         font-weight: 600 !important;
     }
@@ -348,107 +349,152 @@ def show_timer():
         if remaining == 0:
             st.session_state.submitted = True
             st.rerun()
+
 if "quiz" not in st.session_state:
     st.markdown("### UTME Chemistry Practice Setup")
     student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
-    topics = st.multiselect(
-        "Select Chemistry Topic(s)",
-        [
-            "1. Separation & Purification",
-            "2. Chemical Combination",
-            "3. Kinetic Theory & Gas Laws",
-            "4. Atomic Structure & Bonding",
-            "5. Air",
-            "6. Water",
-            "7. Solubility",
-            "8. Environmental Pollution",
-            "9. Acids, Bases & Salts",
-            "10. Oxidation & Reduction (Redox)",
-            "11. Electrolysis",
-            "12. Energy Changes",
-            "13. Rates of Chemical Reaction",
-            "14. Chemical Equilibria",
-            "15. Non-metals & Compounds",
-            "16. Metals & Compounds",
-            "17. Organic Compounds",
-            "18. Chemistry & Industry"
-        ],
-        default=["1. Separation & Purification"]
-    )
-    c1, c2 = st.columns(2)
-    with c1:
-        num_q = st.number_input("Number of Questions", min_value=5, max_value=100, value=30, step=5)
-    with c2:
-        manual_mins = st.number_input("Time (Minutes)", min_value=1, max_value=180, value=20)
 
-    if st.button("Prepare Exam", type="primary", use_container_width=True):
-        if not student_name or not topics:
-            st.warning("Please enter your name and select at least one topic.")
-        else:
-            selected_str = ", ".join(topics)
-            with st.spinner("Scanning full PDF and extracting questions..."):
-                try:
-                    pdf_doc, total_pages = get_full_chemistry_pdf()
-                    quiz_obj = generate_quiz_with_fallback(
-                        pdf_doc, selected_str, num_q, total_pages
+    tab_new, tab_saved = st.tabs(["Generate New Exam", "Retake Saved Exam (.json)"])
+
+    with tab_new:
+        topics = st.multiselect(
+            "Select Chemistry Topic(s)",
+            [
+                "1. Separation & Purification",
+                "2. Chemical Combination",
+                "3. Kinetic Theory & Gas Laws",
+                "4. Atomic Structure & Bonding",
+                "5. Air",
+                "6. Water",
+                "7. Solubility",
+                "8. Environmental Pollution",
+                "9. Acids, Bases & Salts",
+                "10. Oxidation & Reduction (Redox)",
+                "11. Electrolysis",
+                "12. Energy Changes",
+                "13. Rates of Chemical Reaction",
+                "14. Chemical Equilibria",
+                "15. Non-metals & Compounds",
+                "16. Metals & Compounds",
+                "17. Organic Compounds",
+                "18. Chemistry & Industry"
+            ],
+            default=["1. Separation & Purification"]
+        )
+        c1, c2 = st.columns(2)
+        with c1:
+            num_q = st.number_input("Number of Questions", min_value=5, max_value=100, value=30, step=5)
+        with c2:
+            manual_mins = st.number_input("Time (Minutes)", min_value=1, max_value=180, value=20)
+
+        if st.button("Prepare Exam", type="primary", use_container_width=True):
+            if not student_name or not topics:
+                st.warning("Please enter your name and select at least one topic.")
+            else:
+                selected_str = ", ".join(topics)
+                with st.spinner("Scanning full PDF and extracting questions..."):
+                    try:
+                        pdf_doc, total_pages = get_full_chemistry_pdf()
+                        quiz_obj = generate_quiz_with_fallback(
+                            pdf_doc, selected_str, num_q, total_pages
+                        )
+                        actual_count = len(quiz_obj.questions)
+                        if actual_count == 0:
+                            st.error("No questions matched that topic in the PDF. Try selecting another topic.")
+                        elif actual_count < num_q:
+                            st.session_state.pending_quiz = quiz_obj
+                            st.session_state.pending_student = student_name
+                            st.session_state.pending_topics = selected_str
+                            st.session_state.pending_requested = num_q
+                            st.session_state.pending_mins = max(1, round(manual_mins * (actual_count / num_q)))
+                            st.rerun()
+                        else:
+                            st.session_state.quiz = quiz_obj
+                            st.session_state.start_time = time.time()
+                            st.session_state.duration = int(manual_mins * 60)
+                            st.session_state.submitted = False
+                            st.session_state.student = student_name
+                            st.session_state.chosen_topics = selected_str
+                            st.session_state.current_q = 0
+                            st.session_state.answers = {}
+                            st.rerun()
+                    except APIError as e:
+                        st.error(f"Google API Error ({e.code}): {e.message}")
+                    except Exception as e:
+                        st.error(f"Could not prepare exam: {e}")
+
+        if "pending_quiz" in st.session_state:
+            actual_q = len(st.session_state.pending_quiz.questions)
+            req_q = st.session_state.pending_requested
+            st.info(
+                f"Found all **{actual_q}** available past questions on this topic "
+                f"(fewer than the {req_q} requested). Adjust your time below before starting:"
+            )
+            adjusted_mins = st.number_input(
+                "Adjusted Time (Minutes)",
+                min_value=1,
+                max_value=180,
+                value=st.session_state.pending_mins,
+                key="adj_timer_input",
+            )
+            col_go, col_cancel = st.columns(2)
+            with col_go:
+                if st.button("Start Exam Now", type="primary", use_container_width=True):
+                    st.session_state.quiz = st.session_state.pending_quiz
+                    st.session_state.start_time = time.time()
+                    st.session_state.duration = int(adjusted_mins * 60)
+                    st.session_state.submitted = False
+                    st.session_state.student = st.session_state.pending_student
+                    st.session_state.chosen_topics = st.session_state.pending_topics
+                    st.session_state.current_q = 0
+                    st.session_state.answers = {}
+                    del st.session_state.pending_quiz
+                    st.rerun()
+            with col_cancel:
+                if st.button("Cancel", use_container_width=True):
+                    del st.session_state.pending_quiz
+                    st.rerun()
+
+    with tab_saved:
+        uploaded_pack = st.file_uploader("Upload a saved Exam Pack (.json)", type=["json"])
+        if uploaded_pack is not None:
+            try:
+                raw_data = json.load(uploaded_pack)
+                saved_topics = raw_data.get("topics", "Saved Exam Pack")
+                loaded_quiz = Quiz.model_validate({"questions": raw_data["questions"]})
+                q_count = len(loaded_quiz.questions)
+                st.success(f"Loaded **{q_count} questions** — *{saved_topics}*")
+
+                sc1, sc2 = st.columns(2)
+                with sc1:
+                    saved_mins = st.number_input(
+                        "Time (Minutes)",
+                        min_value=1,
+                        max_value=180,
+                        value=max(1, round(q_count * 0.7)),
+                        key="saved_mins_input"
                     )
-                    actual_count = len(quiz_obj.questions)
-                    if actual_count == 0:
-                        st.error("No questions matched that topic in the PDF. Try selecting another topic.")
-                    elif actual_count < num_q:
-                        st.session_state.pending_quiz = quiz_obj
-                        st.session_state.pending_student = student_name
-                        st.session_state.pending_topics = selected_str
-                        st.session_state.pending_requested = num_q
-                        st.session_state.pending_mins = max(1, round(manual_mins * (actual_count / num_q)))
-                        st.rerun()
+                with sc2:
+                    shuffle_qs = st.checkbox("Shuffle question order", value=False)
+
+                if st.button("Start Saved Exam", type="primary", use_container_width=True):
+                    if not student_name:
+                        st.warning("Please enter your Candidate Name above first.")
                     else:
-                        st.session_state.quiz = quiz_obj
+                        qs_to_run = list(loaded_quiz.questions)
+                        if shuffle_qs:
+                            random.shuffle(qs_to_run)
+                        st.session_state.quiz = Quiz(questions=qs_to_run)
                         st.session_state.start_time = time.time()
-                        st.session_state.duration = int(manual_mins * 60)
+                        st.session_state.duration = int(saved_mins * 60)
                         st.session_state.submitted = False
                         st.session_state.student = student_name
-                        st.session_state.chosen_topics = selected_str
+                        st.session_state.chosen_topics = saved_topics
                         st.session_state.current_q = 0
                         st.session_state.answers = {}
                         st.rerun()
-                except APIError as e:
-                    st.error(f"Google API Error ({e.code}): {e.message}")
-                except Exception as e:
-                    st.error(f"Could not prepare exam: {e}")
-
-    if "pending_quiz" in st.session_state:
-        actual_q = len(st.session_state.pending_quiz.questions)
-        req_q = st.session_state.pending_requested
-        st.info(
-            f"Found all **{actual_q}** available past questions on this topic "
-            f"(fewer than the {req_q} requested). Adjust your time below before starting:"
-        )
-        adjusted_mins = st.number_input(
-            "Adjusted Time (Minutes)",
-            min_value=1,
-            max_value=180,
-            value=st.session_state.pending_mins,
-            key="adj_timer_input",
-        )
-        col_go, col_cancel = st.columns(2)
-        with col_go:
-            if st.button("Start Exam Now", type="primary", use_container_width=True):
-                st.session_state.quiz = st.session_state.pending_quiz
-                st.session_state.start_time = time.time()
-                st.session_state.duration = int(adjusted_mins * 60)
-                st.session_state.submitted = False
-                st.session_state.student = st.session_state.pending_student
-                st.session_state.chosen_topics = st.session_state.pending_topics
-                st.session_state.current_q = 0
-                st.session_state.answers = {}
-                del st.session_state.pending_quiz
-                st.rerun()
-        with col_cancel:
-            if st.button("Cancel", use_container_width=True):
-                del st.session_state.pending_quiz
-                st.rerun()
-
+            except Exception as e:
+                st.error(f"Invalid exam file: {e}")
 elif not st.session_state.submitted:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
@@ -554,7 +600,47 @@ else:
     </div>
     """, unsafe_allow_html=True)
 
-    if st.button("Start New Exam", type="primary"):
+    date_tag = datetime.now().strftime("%Y-%m-%d")
+    topics_label = st.session_state.get("chosen_topics", "Chemistry")
+
+    full_pack_json = json.dumps({
+        "subject": "Chemistry",
+        "topics": topics_label,
+        "date": date_tag,
+        "questions": [q.model_dump() for q in questions]
+    }, indent=2)
+
+    missed_qs = [
+        q.model_dump() for i, q in enumerate(questions)
+        if st.session_state.answers.get(i) != q.correct_letter
+    ]
+
+    b1, b2 = st.columns(2)
+    with b1:
+        st.download_button(
+            label=f"Save Full Exam ({total_q} Qs)",
+            data=full_pack_json,
+            file_name=f"UTME_Chem_{total_q}Q_{date_tag}.json",
+            mime="application/json",
+            use_container_width=True
+        )
+    with b2:
+        if missed_qs:
+            missed_pack_json = json.dumps({
+                "subject": "Chemistry",
+                "topics": f"Missed Drill — {topics_label}",
+                "date": date_tag,
+                "questions": missed_qs
+            }, indent=2)
+            st.download_button(
+                label=f"Save Missed Only ({len(missed_qs)} Qs)",
+                data=missed_pack_json,
+                file_name=f"UTME_Chem_Missed_{len(missed_qs)}Q_{date_tag}.json",
+                mime="application/json",
+                use_container_width=True
+            )
+
+    if st.button("Start New Exam", type="primary", use_container_width=True):
         del st.session_state.quiz
         st.rerun()
 
