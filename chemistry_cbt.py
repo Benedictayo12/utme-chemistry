@@ -3,8 +3,8 @@ import streamlit.components.v1 as components
 from google import genai
 from google.genai.errors import APIError
 from pydantic import BaseModel
-from pypdf import PdfReader, PdfWriter
-import time, glob, random, io
+from pypdf import PdfReader
+import time, glob
 
 class Question(BaseModel):
     question_text: str
@@ -24,7 +24,8 @@ st.set_page_config(page_title="UTME Chemistry CBT", layout="wide", initial_sideb
 st.markdown("""
 <style>
     #MainMenu, header, footer {visibility: hidden;}
-    .block-container {padding-top: 0.8rem; padding-bottom: 1.5rem; max-width: 680px;}
+    .block-container {padding-top: 0.8rem; padding-bottom: 5.5rem; max-width: 680px;}
+    [data-testid="stStatusWidget"], .viewerBadge_container__1QSob, [class*="viewerBadge"] {display: none !important;}
     .stApp, [data-testid="stAppViewContainer"] {background-color: #f4f6f9 !important;}
     .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp span, .stApp label, .stApp div {
         color: #0f172a;
@@ -101,58 +102,116 @@ st.markdown("""
 api_key = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=api_key)
 
-def create_random_pdf_slice(num_questions):
+def get_full_chemistry_pdf():
+    if "uploaded_pdf_name" in st.session_state:
+        try:
+            existing = client.files.get(name=st.session_state.uploaded_pdf_name)
+            if existing.state.name == "ACTIVE":
+                return existing, st.session_state.get("uploaded_pdf_pages", 371)
+        except Exception:
+            pass
+
     pdf_files = glob.glob("*.pdf")
     if not pdf_files:
         st.error("No PDF file found in the GitHub repository!")
         st.stop()
+
     reader = PdfReader(pdf_files[0])
     total_pages = len(reader.pages)
-    pages_needed = min(total_pages, max(45, num_questions * 2))
-    start_page = random.randint(0, max(0, total_pages - pages_needed))
-    end_page = min(total_pages, start_page + pages_needed)
 
-    writer = PdfWriter()
-    for p in range(start_page, end_page):
-        writer.add_page(reader.pages[p])
+    uploaded = client.files.upload(file=pdf_files[0], config={"mime_type": "application/pdf"})
+    while uploaded.state.name == "PROCESSING":
+        time.sleep(1)
+        uploaded = client.files.get(name=uploaded.name)
 
-    buf = io.BytesIO()
-    writer.write(buf)
-    buf.seek(0)
-    return buf, start_page + 1, end_page
+    st.session_state.uploaded_pdf_name = uploaded.name
+    st.session_state.uploaded_pdf_pages = total_pages
+    return uploaded, total_pages
 
-def generate_quiz_with_fallback(pdf_doc, prompt):
+def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
     models_to_try = [
         "gemini-3.5-flash-lite",
         "gemini-3.6-flash",
         "gemini-3.1-flash-lite",
     ]
-    last_error = None
-    for model_name in models_to_try:
-        for _ in range(2):
-            try:
-                return client.models.generate_content(
-                    model=model_name,
-                    contents=[pdf_doc, prompt],
-                    config={
-                        "response_mime_type": "application/json",
-                        "response_schema": Quiz,
-                    },
-                )
-            except APIError as e:
-                last_error = e
-                if e.code in (429, 500, 502, 503, 504):
-                    time.sleep(2)
-                    continue
-                raise e
-            except Exception as e:
-                last_error = e
-                err_str = str(e).lower()
-                if any(k in err_str for k in ("503", "429", "unavailable", "overloaded", "resource_exhausted")):
-                    time.sleep(2)
-                    continue
-                raise e
-    raise RuntimeError(f"All AI models are temporarily busy ({last_error}). Please tap Start Exam again.")
+    all_questions = []
+    seen_texts = set()
+    batch_size = 25
+    status_box = st.empty()
+
+    while len(all_questions) < num_q:
+        needed = min(batch_size, num_q - len(all_questions))
+        status_box.info(f"Extracting questions... ({len(all_questions)} / {num_q} ready)")
+
+        already_extracted = ""
+        if all_questions:
+            snippets = [q.question_text[:60] for q in all_questions[-40:]]
+            already_extracted = (
+                "Do NOT repeat any of these already-extracted questions: "
+                + " | ".join(snippets)
+                + ". "
+            )
+
+        prompt = (
+            f"Scan the entire {total_pages}-page past UTME Chemistry PDF and extract up to {needed} NEW, distinct past questions on: {selected_str}. "
+            f"{already_extracted}"
+            "Search across different years and pages in the PDF. Only return questions that genuinely match the selected topic(s). "
+            "If no more unique questions on this topic exist in the PDF, return an empty list. "
+            "Clean up all chemical formulas and numbers. "
+            "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
+            "Set correct_letter strictly to 'A', 'B', 'C', or 'D'. "
+            "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
+            "Note original textbook page in page_reference if a diagram is needed."
+        )
+
+        response = None
+        last_error = None
+        for model_name in models_to_try:
+            for _ in range(2):
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=[pdf_doc, prompt],
+                        config={
+                            "response_mime_type": "application/json",
+                            "response_schema": Quiz,
+                        },
+                    )
+                    break
+                except APIError as e:
+                    last_error = e
+                    if e.code in (429, 500, 502, 503, 504):
+                        time.sleep(2)
+                        continue
+                    raise e
+                except Exception as e:
+                    last_error = e
+                    err_str = str(e).lower()
+                    if any(k in err_str for k in ("503", "429", "unavailable", "overloaded", "resource_exhausted")):
+                        time.sleep(2)
+                        continue
+                    raise e
+            if response is not None:
+                break
+
+        if response is None:
+            status_box.empty()
+            raise RuntimeError(f"All AI models are temporarily busy ({last_error}). Please tap Prepare Exam again.")
+
+        batch_quiz = Quiz.model_validate_json(response.text)
+        added_this_round = 0
+        for q in batch_quiz.questions:
+            norm = " ".join(q.question_text.lower().split())[:100]
+            if norm not in seen_texts:
+                seen_texts.add(norm)
+                all_questions.append(q)
+                added_this_round += 1
+
+        if added_this_round == 0:
+            break
+
+    status_box.empty()
+    return Quiz(questions=all_questions[:num_q])
 
 def render_calculator():
     calc_html = """
@@ -289,7 +348,6 @@ def show_timer():
         if remaining == 0:
             st.session_state.submitted = True
             st.rerun()
-
 if "quiz" not in st.session_state:
     st.markdown("### UTME Chemistry Practice Setup")
     student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
@@ -323,49 +381,73 @@ if "quiz" not in st.session_state:
     with c2:
         manual_mins = st.number_input("Time (Minutes)", min_value=1, max_value=180, value=20)
 
-    if st.button("Start Exam", type="primary", use_container_width=True):
+    if st.button("Prepare Exam", type="primary", use_container_width=True):
         if not student_name or not topics:
             st.warning("Please enter your name and select at least one topic.")
         else:
             selected_str = ", ".join(topics)
-            with st.spinner("Preparing exam questions..."):
-                pdf_doc = None
+            with st.spinner("Scanning full PDF and extracting questions..."):
                 try:
-                    pdf_slice, p_start, p_end = create_random_pdf_slice(num_q)
-                    pdf_doc = client.files.upload(file=pdf_slice, config={"mime_type": "application/pdf"})
-                    while pdf_doc.state.name == "PROCESSING":
-                        time.sleep(1)
-                        pdf_doc = client.files.get(name=pdf_doc.name)
-
-                    prompt = (
-                        f"Extract {num_q} past UTME Chemistry questions on: {selected_str} "
-                        f"from these scanned PDF pages (pages {p_start} to {p_end}). "
-                        "Clean up all chemical formulas and numbers. "
-                        "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
-                        "Set correct_letter strictly to 'A', 'B', 'C', or 'D'. "
-                        "In explanation, clearly explain why the correct option is right AND why the other options are wrong. "
-                        "Note original textbook page in page_reference if a diagram is needed."
+                    pdf_doc, total_pages = get_full_chemistry_pdf()
+                    quiz_obj = generate_quiz_with_fallback(
+                        pdf_doc, selected_str, num_q, total_pages
                     )
-                    response = generate_quiz_with_fallback(pdf_doc, prompt)
-                    st.session_state.quiz = Quiz.model_validate_json(response.text)
-                    st.session_state.start_time = time.time()
-                    st.session_state.duration = int(manual_mins * 60)
-                    st.session_state.submitted = False
-                    st.session_state.student = student_name
-                    st.session_state.chosen_topics = selected_str
-                    st.session_state.current_q = 0
-                    st.session_state.answers = {}
-                    st.rerun()
+                    actual_count = len(quiz_obj.questions)
+                    if actual_count == 0:
+                        st.error("No questions matched that topic in the PDF. Try selecting another topic.")
+                    elif actual_count < num_q:
+                        st.session_state.pending_quiz = quiz_obj
+                        st.session_state.pending_student = student_name
+                        st.session_state.pending_topics = selected_str
+                        st.session_state.pending_requested = num_q
+                        st.session_state.pending_mins = max(1, round(manual_mins * (actual_count / num_q)))
+                        st.rerun()
+                    else:
+                        st.session_state.quiz = quiz_obj
+                        st.session_state.start_time = time.time()
+                        st.session_state.duration = int(manual_mins * 60)
+                        st.session_state.submitted = False
+                        st.session_state.student = student_name
+                        st.session_state.chosen_topics = selected_str
+                        st.session_state.current_q = 0
+                        st.session_state.answers = {}
+                        st.rerun()
                 except APIError as e:
                     st.error(f"Google API Error ({e.code}): {e.message}")
                 except Exception as e:
-                    st.error(f"Could not start exam: {e}")
-                finally:
-                    if pdf_doc is not None:
-                        try:
-                            client.files.delete(name=pdf_doc.name)
-                        except Exception:
-                            pass
+                    st.error(f"Could not prepare exam: {e}")
+
+    if "pending_quiz" in st.session_state:
+        actual_q = len(st.session_state.pending_quiz.questions)
+        req_q = st.session_state.pending_requested
+        st.info(
+            f"Found all **{actual_q}** available past questions on this topic "
+            f"(fewer than the {req_q} requested). Adjust your time below before starting:"
+        )
+        adjusted_mins = st.number_input(
+            "Adjusted Time (Minutes)",
+            min_value=1,
+            max_value=180,
+            value=st.session_state.pending_mins,
+            key="adj_timer_input",
+        )
+        col_go, col_cancel = st.columns(2)
+        with col_go:
+            if st.button("Start Exam Now", type="primary", use_container_width=True):
+                st.session_state.quiz = st.session_state.pending_quiz
+                st.session_state.start_time = time.time()
+                st.session_state.duration = int(adjusted_mins * 60)
+                st.session_state.submitted = False
+                st.session_state.student = st.session_state.pending_student
+                st.session_state.chosen_topics = st.session_state.pending_topics
+                st.session_state.current_q = 0
+                st.session_state.answers = {}
+                del st.session_state.pending_quiz
+                st.rerun()
+        with col_cancel:
+            if st.button("Cancel", use_container_width=True):
+                del st.session_state.pending_quiz
+                st.rerun()
 
 elif not st.session_state.submitted:
     questions = st.session_state.quiz.questions
@@ -498,5 +580,3 @@ else:
 
         st.markdown(f"<div style='background:#eff6ff; border-left:4px solid #2563eb; padding:10px 14px; border-radius:5px; margin-top:8px; color:#1e3a8a; font-size:14px;'><b>💡 Explanation:</b> {q.explanation}</div>", unsafe_allow_html=True)
         st.divider()
-
-
