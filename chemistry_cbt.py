@@ -673,7 +673,7 @@ if "quiz" not in st.session_state:
                     unsafe_allow_html=True,
                 )
                 has_qs = bool(rec.get("questions"))
-                                if st.session_state.admin_unlocked:
+                if st.session_state.admin_unlocked:
                     hc1, hc2, hc3 = st.columns([2, 2, 1])
                 else:
                     hc1, hc2 = st.columns([1, 1])
@@ -725,6 +725,7 @@ if "quiz" not in st.session_state:
                 mime="application/json",
                 use_container_width=True,
             )
+
 elif not st.session_state.submitted:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
