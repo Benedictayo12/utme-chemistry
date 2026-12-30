@@ -8,6 +8,7 @@ import time, glob, json, random
 from datetime import datetime
 
 class Question(BaseModel):
+    year: int = 0
     question_text: str
     page_reference: str
     option_a: str
@@ -97,6 +98,15 @@ st.markdown("""
         font-weight: 600;
         display: inline-block;
     }
+    .year-tag {
+        background-color: #e2e8f0;
+        color: #334155 !important;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        margin-left: 6px;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -142,11 +152,11 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
 
     while len(all_questions) < num_q:
         needed = min(batch_size, num_q - len(all_questions))
-        status_box.info(f"Extracting questions... ({len(all_questions)} / {num_q} ready)")
+        status_box.info(f"Extracting newest questions first... ({len(all_questions)} / {num_q} ready)")
 
         already_extracted = ""
         if all_questions:
-            snippets = [q.question_text[:60] for q in all_questions[-40:]]
+            snippets = [f"[{q.year}] {q.question_text[:55]}" for q in all_questions[-45:]]
             already_extracted = (
                 "Do NOT repeat any of these already-extracted questions: "
                 + " | ".join(snippets)
@@ -156,7 +166,12 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
         prompt = (
             f"Scan the entire {total_pages}-page past UTME Chemistry PDF and extract up to {needed} NEW, distinct past questions on: {selected_str}. "
             f"{already_extracted}"
-            "Search across different years and pages in the PDF. Only return questions that genuinely match the selected topic(s). "
+            "STRICT REVERSE-CHRONOLOGICAL PRIORITY: "
+            "1) First, extract all available matching questions from the MOST RECENT years (2025, 2024, 2023, 2022, 2021, 2020) in descending year order. "
+            "2) ONLY if those recent years do not have enough unique questions to reach the requested count, extract from 2019 down to 2010 in descending order. "
+            "3) ONLY if 2010–2025 still fall short of the requested count, extract from pre-2010 years (2009 and older) in descending order. "
+            "Record the exact 4-digit exam year (e.g., 2024, 2018, 2005) in the 'year' field (use 0 only if no year is printed). "
+            "Only return questions that genuinely match the selected topic(s). "
             "If no more unique questions on this topic exist in the PDF, return an empty list. "
             "Clean up all chemical formulas and numbers. "
             "Provide option_a, option_b, option_c, option_d WITHOUT prefix letters (do not write 'A.' inside the option text). "
@@ -212,8 +227,8 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
             break
 
     status_box.empty()
+    all_questions.sort(key=lambda item: item.year, reverse=True)
     return Quiz(questions=all_questions[:num_q])
-
 def render_calculator():
     calc_html = """
     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-family:sans-serif;">
@@ -349,7 +364,6 @@ def show_timer():
         if remaining == 0:
             st.session_state.submitted = True
             st.rerun()
-
 if "quiz" not in st.session_state:
     st.markdown("### UTME Chemistry Practice Setup")
     student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
@@ -392,7 +406,7 @@ if "quiz" not in st.session_state:
                 st.warning("Please enter your name and select at least one topic.")
             else:
                 selected_str = ", ".join(topics)
-                with st.spinner("Scanning full PDF and extracting questions..."):
+                with st.spinner("Scanning full PDF (prioritizing recent years)..."):
                     try:
                         pdf_doc, total_pages = get_full_chemistry_pdf()
                         quiz_obj = generate_quiz_with_fallback(
@@ -526,7 +540,8 @@ elif not st.session_state.submitted:
     if show_calc:
         render_calculator()
 
-    st.markdown(f"**Question {idx + 1} of {total_q}**")
+    year_badge = f"<span class='year-tag'>UTME {q.year}</span>" if q.year > 0 else ""
+    st.markdown(f"**Question {idx + 1} of {total_q}** {year_badge}", unsafe_allow_html=True)
     st.markdown(f"<div class='q-text'>{q.question_text}</div>", unsafe_allow_html=True)
     if q.page_reference:
         st.caption(f"Diagram Reference: {q.page_reference}")
@@ -649,8 +664,9 @@ else:
         user_choice = st.session_state.answers.get(i)
         correct = q.correct_letter
         opts = {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d}
+        year_label = f" (UTME {q.year})" if q.year > 0 else ""
 
-        st.markdown(f"**Question {i + 1}:** {q.question_text}")
+        st.markdown(f"**Question {i + 1}{year_label}:** {q.question_text}")
         for letter, text in opts.items():
             if letter == correct and letter == user_choice:
                 st.markdown(f"<div style='background:#dcfce7; border-left:4px solid #16a34a; padding:8px 12px; border-radius:5px; margin-bottom:5px; color:#14532d;'><b>✅ {letter}) {text}</b> — (Your Choice — Correct)</div>", unsafe_allow_html=True)
