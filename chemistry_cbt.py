@@ -185,6 +185,7 @@ def clear_active_progress(student_name):
     if key in sessions:
         del sessions[key]
         save_json_file(RECOVERY_FILE, sessions)
+
 def get_full_chemistry_pdf():
     if "uploaded_pdf_name" in st.session_state:
         try:
@@ -262,7 +263,6 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
     batch_size = 40
     status_box = st.empty()
 
-    # Step 1: Exhaustively scan the PDF (newest years first)
     for round_idx in range(4):
         if len(all_questions) >= num_q:
             break
@@ -308,7 +308,6 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
         if added_this_round == 0:
             break
 
-    # Step 2: If PDF ran out before reaching num_q, supplement with UTME-style questions
     shortfall = num_q - len(all_questions)
     if shortfall > 0:
         status_box.info(
@@ -333,7 +332,6 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
                 all_questions.append(q)
 
     status_box.empty()
-    # Sort Past UTME newest-first, followed by any UTME-Style Practice questions
     past_qs = sorted([q for q in all_questions if q.source_type == "Past UTME"], key=lambda x: x.year, reverse=True)
     style_qs = [q for q in all_questions if q.source_type != "Past UTME"]
     final_qs = (past_qs + style_qs)[:num_q]
@@ -487,7 +485,7 @@ if "quiz" not in st.session_state:
     st.markdown("### UTME Chemistry Practice Setup")
     student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
 
-    # Check if this student has an unfinished exam saved from an accidental disconnect
+    # Auto-Resume check if this student disconnected earlier
     if student_name.strip():
         saved_sessions = load_json_file(RECOVERY_FILE, {})
         rec = saved_sessions.get(student_name.strip().lower())
@@ -586,7 +584,6 @@ if "quiz" not in st.session_state:
             try:
                 raw_data = json.load(uploaded_pack)
                 saved_topics = raw_data.get("topics", "Saved Exam Pack")
-                # Normalize uppercase correct_letter even on older saved JSON packs
                 for item in raw_data.get("questions", []):
                     if "correct_letter" in item:
                         item["correct_letter"] = str(item["correct_letter"]).strip().upper()[:1]
@@ -638,11 +635,31 @@ if "quiz" not in st.session_state:
                 if selected_student == "All Students"
                 else [r for r in history_records if r.get("student") == selected_student]
             )
+
+            if "admin_unlocked" not in st.session_state:
+                st.session_state.admin_unlocked = False
+
+            with st.expander("🔐 Admin Controls (Delete History)"):
+                if not st.session_state.admin_unlocked:
+                    admin_pin = st.text_input("Enter Admin PIN to enable Delete", type="password", key="admin_pin_box")
+                    if st.button("Unlock Admin Delete", key="unlock_admin_btn"):
+                        if admin_pin == st.secrets.get("ADMIN_PASSCODE", "ADMIN2027"):
+                            st.session_state.admin_unlocked = True
+                            st.rerun()
+                        else:
+                            st.error("Invalid Admin PIN.")
+                else:
+                    st.success("Admin Delete Mode Active")
+                    if st.button("Lock Admin Mode", key="lock_admin_btn"):
+                        st.session_state.admin_unlocked = False
+                        st.rerun()
+
             st.caption(f"Showing {len(filtered)} completed exam(s) — newest first")
-            for rec in reversed(filtered):
+            for idx_rev, rec in enumerate(reversed(filtered)):
+                orig_index = history_records.index(rec)
                 st.markdown(
                     f"""
-                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:4px solid #28a745; border-radius:8px; padding:10px 14px; margin-bottom:8px;">
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:4px solid #28a745; border-radius:8px; padding:10px 14px; margin-bottom:4px;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <b style="font-size:15px; color:#0f172a;">{rec.get('student', 'Student')}</b>
                             <span style="font-size:12px; color:#64748b;">{rec.get('date', '')}</span>
@@ -655,6 +672,51 @@ if "quiz" not in st.session_state:
                     """,
                     unsafe_allow_html=True,
                 )
+                has_qs = bool(rec.get("questions"))
+                                if st.session_state.admin_unlocked:
+                    hc1, hc2, hc3 = st.columns([2, 2, 1])
+                else:
+                    hc1, hc2 = st.columns([1, 1])
+                    hc3 = None
+
+                with hc1:
+                    if has_qs:
+                        pack_str = json.dumps({
+                            "subject": rec.get("subject", "Chemistry"),
+                            "topics": rec.get("topics", "Chemistry"),
+                            "date": rec.get("date", "")[:10],
+                            "questions": rec["questions"],
+                        }, indent=2)
+                        st.download_button(
+                            label="Download (.json)",
+                            data=pack_str,
+                            file_name=f"UTME_Chem_{rec.get('student', 'Exam')}_{idx_rev + 1}.json",
+                            mime="application/json",
+                            key=f"dl_hist_{orig_index}",
+                            use_container_width=True,
+                        )
+                with hc2:
+                    if has_qs and st.button("Retake Now", key=f"retake_hist_{orig_index}", use_container_width=True):
+                        if not student_name.strip():
+                            st.warning("Enter your Candidate Name above first.")
+                        else:
+                            st.session_state.quiz = Quiz.model_validate({"questions": rec["questions"]})
+                            st.session_state.start_time = time.time()
+                            st.session_state.duration = int(max(1, round(len(rec["questions"]) * 0.7)) * 60)
+                            st.session_state.submitted = False
+                            st.session_state.student = student_name.strip()
+                            st.session_state.chosen_topics = rec.get("topics", "Chemistry")
+                            st.session_state.current_q = 0
+                            st.session_state.answers = {}
+                            save_active_progress()
+                            st.rerun()
+                if hc3 is not None:
+                    with hc3:
+                        if st.button("Delete", key=f"del_hist_{orig_index}", use_container_width=True):
+                            history_records.pop(orig_index)
+                            save_json_file(HISTORY_FILE, history_records)
+                            st.rerun()
+                st.write("")
 
             st.download_button(
                 label="Download Full History Backup (.json)",
@@ -663,7 +725,6 @@ if "quiz" not in st.session_state:
                 mime="application/json",
                 use_container_width=True,
             )
-
 elif not st.session_state.submitted:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
@@ -754,7 +815,6 @@ elif not st.session_state.submitted:
                     st.session_state.current_q = q_num
                     save_active_progress()
                     st.rerun()
-
 else:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
@@ -766,7 +826,6 @@ else:
     utme_score = round(pct)
     topics_label = st.session_state.get("chosen_topics", "Chemistry")
 
-    # Log completed exam once into shared Exam History & clear unfinished recovery file
     if not st.session_state.get("history_logged", False):
         history_records = load_json_file(HISTORY_FILE, [])
         history_records.append({
@@ -778,6 +837,7 @@ else:
             "total_q": total_q,
             "pct": pct,
             "utme_score": utme_score,
+            "questions": [q.model_dump() for q in questions],
         })
         save_json_file(HISTORY_FILE, history_records)
         clear_active_progress(st.session_state.student)
