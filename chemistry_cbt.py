@@ -136,7 +136,6 @@ if not st.session_state.authenticated:
         else:
             st.error("Incorrect PIN. Please check with your tutor.")
     st.stop()
-
 api_key = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=api_key)
 
@@ -254,7 +253,7 @@ def _call_gemini_safe(contents, models_to_try):
     raise RuntimeError(f"AI models temporarily busy ({last_error}). Please try again.")
 
 def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
-            models_to_try = [  # <-- 12 spaces here!
+    models_to_try = [
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
@@ -335,7 +334,6 @@ def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
     style_qs = [q for q in all_questions if q.source_type != "Past UTME"]
     final_qs = (past_qs + style_qs)[:num_q]
     return Quiz(questions=final_qs)
-
 def render_calculator():
     calc_html = """
     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-family:sans-serif;">
@@ -479,7 +477,6 @@ def show_timer():
         if remaining == 0:
             st.session_state.submitted = True
             st.rerun()
-
 if "quiz" not in st.session_state:
     st.markdown("### UTME Chemistry Practice Setup")
     student_name = st.text_input("Candidate Name", placeholder="Enter your full name")
@@ -576,7 +573,6 @@ if "quiz" not in st.session_state:
                         st.error(f"Google API Error ({e.code}): {e.message}")
                     except Exception as e:
                         st.error(f"Could not prepare exam: {e}")
-
     with tab_saved:
         uploaded_pack = st.file_uploader("Upload a saved Exam Pack (.json)", type=["json"])
         if uploaded_pack is not None:
@@ -724,7 +720,6 @@ if "quiz" not in st.session_state:
                 mime="application/json",
                 use_container_width=True,
             )
-
 elif not st.session_state.submitted:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
@@ -815,6 +810,7 @@ elif not st.session_state.submitted:
                     st.session_state.current_q = q_num
                     save_active_progress()
                     st.rerun()
+
 else:
     questions = st.session_state.quiz.questions
     total_q = len(questions)
