@@ -254,7 +254,7 @@ def _call_gemini_safe(contents, models_to_try):
     raise RuntimeError(f"AI models temporarily busy ({last_error}). Please try again.")
 
 def generate_quiz_with_fallback(pdf_doc, selected_str, num_q, total_pages):
-            models_to_try = [
+            models_to_try = [  # <-- 12 spaces here!
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
     ]
